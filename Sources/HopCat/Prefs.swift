@@ -1,0 +1,51 @@
+import AppKit
+import HopCatCore
+import ServiceManagement
+
+/// 你的设置，退出后也记着
+final class Prefs: ObservableObject {
+    static let shared = Prefs()
+    private let store = UserDefaults.standard
+    var onChange: (() -> Void)?
+    private func keep(_ k: String, _ v: Any?) { store.set(v, forKey: k); onChange?() }
+
+    @Published var breed: String { didSet { keep("breed", breed) } }
+    /// 空字符串表示脾气自己变
+    @Published var temper: String { didSet { keep("temper", temper) } }
+    @Published var size: Double { didSet { keep("size", size) } }
+    @Published var lag: Double { didSet { keep("lag", lag) } }
+    @Published var bounce: Double { didSet { keep("bounce", bounce) } }
+    @Published var reports: Bool { didSet { keep("reports", reports) } }
+    @Published var swings: Bool { didSet { keep("swings", swings) } }
+    /// 只在这次运行里躲着，重启后会出来
+    @Published var away = false { didSet { onChange?() } }
+    var welcomed: Bool { get { store.bool(forKey: "welcomed") } set { store.set(newValue, forKey: "welcomed") } }
+
+    private init() {
+        store.register(defaults: ["breed": "orange", "temper": "", "size": 46.0, "lag": 1.0, "bounce": 1.0, "reports": true, "swings": true])
+        breed = store.string(forKey: "breed") ?? "orange"; temper = store.string(forKey: "temper") ?? ""; size = store.double(forKey: "size"); lag = store.double(forKey: "lag"); bounce = store.double(forKey: "bounce"); reports = store.bool(forKey: "reports"); swings = store.bool(forKey: "swings")
+    }
+    func apply(to b: Brain) {
+        b.breed = .named(breed); b.temperLock = TemperID(rawValue: temper); b.size = min(max(size, 30), 90); b.lag = min(max(lag, 0.3), 2.5); b.bounce = min(max(bounce, 0.4), 2); b.reportsOn = reports; b.swingsOn = swings
+    }
+}
+
+/// 开机自动启动
+enum LoginItem {
+    /// 要先放进「应用程序」文件夹：从下载文件夹登记，软件一挪走就失效了
+    static var placed: Bool { let p = Bundle.main.bundlePath; return p.hasSuffix(".app") && p.contains("/Applications/") }
+    static var on: Bool { SMAppService.mainApp.status == .enabled }
+    static var needsApproval: Bool { SMAppService.mainApp.status == .requiresApproval }
+    /// 返回出错原因，成功时为空
+    static func set(_ want: Bool) -> String? {
+        do { if want { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }; return nil } catch { return error.localizedDescription }
+    }
+}
+
+enum Permission {
+    static var ok: Bool { AXIsProcessTrusted() }
+    static func ask() {
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(u) }
+    }
+}

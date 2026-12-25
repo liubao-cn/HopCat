@@ -1,0 +1,23 @@
+# 推送 v 开头的标签后，自动打包并发布
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: 标签要和 VERSION 对得上
+        run: test "v$(cat VERSION)" = "$GITHUB_REF_NAME"
+      - run: ./scripts/test.sh
+      - run: ./scripts/build-app.sh
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/HopCat-*.zip --title "$GITHUB_REF_NAME" --notes-file docs/release-notes.md
