@@ -75,7 +75,7 @@ final class Stage {
 
     // MARK: 小特效：放出去就不用管，由系统自己播完
     func play(_ e: Effect, night: Bool) {
-        let art: CGImage?, at: CGPoint; var move = CGVector.zero, life = 0.9, grow: (CGFloat, CGFloat) = (1, 1), spin: CGFloat = 0
+        let art: CGImage?, at: CGPoint; var move = CGVector.zero, life = 0.9, grow: (CGFloat, CGFloat) = (1, 1), spin: CGFloat = 0, strong = 1.0
         switch e {
         case .dust(let p, let v): art = Sprites.dust; at = p; move = CGVector(dx: v.dx * 0.35, dy: v.dy * 0.35); life = 0.38; grow = (0.7, 1.4)
         case .heart(let p): art = Sprites.heart; at = p; move = CGVector(dx: 0, dy: -34); life = 1
@@ -83,12 +83,13 @@ final class Stage {
         case .snore(let p, let s): art = Sprites.snore; at = p; move = CGVector(dx: s * 13, dy: -26); life = 1.9; grow = (0.75, 1.25)
         case .alert(let p): art = Sprites.alert; at = p; life = 1.5
         case .pawPrint(let p, let size, let angle): art = Sprites.paw; at = p; life = 1; grow = (size / 12, size / 15); spin = -angle
+        case .step(let p, let way): art = Sprites.paw; at = p; life = 3.4; grow = (0.17, 0.17); spin = way > 0 ? -.pi / 2 : .pi / 2; strong = 0.55
         }
         guard let art, let host = root.layer else { return }
         let l = CALayer(); l.contents = art; l.contentsScale = Sprites.scale; l.bounds = CGRect(x: 0, y: 0, width: CGFloat(art.width) / Sprites.scale, height: CGFloat(art.height) / Sprites.scale); l.zPosition = 10; l.opacity = 0; l.setAffineTransform(CGAffineTransform(rotationAngle: spin))
         let from = local(at), to = CGPoint(x: from.x + move.dx, y: from.y - move.dy); l.position = to
         let a = CABasicAnimation(keyPath: "position"); a.fromValue = NSValue(point: from); a.toValue = NSValue(point: to)
-        let o = CAKeyframeAnimation(keyPath: "opacity"); o.values = [0, 1, 1, 0]; o.keyTimes = [0, 0.12, 0.55, 1]
+        let o = CAKeyframeAnimation(keyPath: "opacity"); o.values = [0, strong, strong, 0]; o.keyTimes = [0, 0.12, 0.55, 1]
         let z = CABasicAnimation(keyPath: "transform.scale"); z.fromValue = grow.0; z.toValue = grow.1
         let g = CAAnimationGroup(); g.animations = [a, o, z]; g.duration = life; CATransaction.begin(); CATransaction.setCompletionBlock { l.removeFromSuperlayer() }; host.addSublayer(l); l.add(g, forKey: "once"); CATransaction.commit()
     }

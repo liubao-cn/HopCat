@@ -1,5 +1,7 @@
 #!/bin/bash
-# 编译并打包成 dist/HopCat.app 和 dist/HopCat-<版本>.zip（同时支持 Apple 芯片和 Intel）
+# 编译并打包（同时支持 Apple 芯片和 Intel），产物在 dist/：
+#   HopCat.dmg  给人下载，双击打开后拖进「应用程序」
+#   HopCat.zip  给在线升级用
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(cat VERSION)"
@@ -23,8 +25,9 @@ echo '"CFBundleDisplayName" = "HopCat"; "CFBundleName" = "HopCat";' > "$APP/Cont
 cp LICENSE "$APP/Contents/Resources/"
 plutil -lint -s "$APP/Contents/Info.plist"
 
-# 没有苹果开发者证书，用临时签名：能运行，但首次打开要手动放行，每次更新后要重新给一次权限
-codesign --force --sign - "$APP"
-codesign --verify --strict "$APP"
-ditto -c -k --keepParent "$APP" "dist/HopCat-$VERSION.zip"
-echo "好了：${APP}（$(lipo -archs "$APP/Contents/MacOS/HopCat")，$(du -sh "$APP" | cut -f1 | tr -d ' ')）"
+./scripts/sign.sh "$APP"
+ditto -c -k --keepParent "$APP" dist/HopCat.zip
+
+STAGE="$(mktemp -d)" && chmod 755 "$STAGE" && ditto "$APP" "$STAGE/HopCat.app" && ln -s /Applications "$STAGE/Applications" && cp scripts/dmg-help.txt "$STAGE/第一次打开被拦住怎么办.txt"
+hdiutil create -quiet -volname "跳坞猫 HopCat $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov dist/HopCat.dmg
+echo "好了：${APP} ${VERSION}（$(lipo -archs "$APP/Contents/MacOS/HopCat")），安装包 $(du -h dist/HopCat.dmg | cut -f1 | tr -d ' ')"

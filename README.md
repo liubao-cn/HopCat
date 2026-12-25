@@ -2,6 +2,8 @@
 
 # 跳坞猫 HopCat
 
+**[下载最新版](https://github.com/liubao-cn/HopCat/releases/latest/download/HopCat.dmg)** · macOS 14 以上 · Apple 芯片和 Intel 都能用 · 免费
+
 一只住在 Mac 程序坞后面的小猫。你挑软件时，它跟着鼠标在图标之间跳；你划得快，它就冲刺；来消息时，它先跑过去拍拍红点叫你。
 
 ![演示](docs/demo.gif)
@@ -12,7 +14,8 @@
 
 - **跟着你挑**：慢慢挑，一格一跳；划得快，拉长身子冲刺；突然停下会刹不住；来回乱晃会转晕。它总慢你半拍，你一停就赶到。
 - **不挡事**：它踩在图标名字的气泡上，不挡图标也不挡名字，鼠标点击会直接穿过去。没你的事就躲到程序坞后面，只露半张脸。
-- **报信**：哪个图标冒出新红点，它就跑过去拍一拍。同一个软件在你点开之前只报一次。
+- **偷偷溜出来**：你停手一会儿后，它溜出去逛程序坞里的软件、在窗口边上走、够状态栏里的图标，累了就趴着睡。你一动鼠标或键盘，它不到半秒就躲好。开会、看视频、全屏时它不出来。菜单里能看到它今天逛过哪些软件。
+- **报信**：哪个图标冒出新红点，它就跑过去拍一拍。同一个软件在你点开之前只报一次；你不在时来的消息，等你回来再报一次。
 - **听歌**：有音乐软件在放歌时，它戴上耳机，从菜单栏荡着秋千下来，荡十几秒就回去。
 - **有脾气**：跑累了会犯懒，老被晃晕会背过头不理你，凑近慢慢摸摸它的头能哄好。脾气只影响怎么跑，不影响报信。
 - **左、下、右都行**：程序坞竖在两侧时，它贴着墙跑。
@@ -23,27 +26,38 @@
 
 ## 安装
 
-需要 macOS 14 或更新的系统，Apple 芯片和 Intel 都可以。
-
-1. 从 [Releases](https://github.com/liubao-cn/HopCat/releases) 下载 `HopCat-版本号.zip`，解压后把 HopCat 拖进「应用程序」。
-2. 第一次打开会被系统拦下，因为没有苹果开发者签名。到「系统设置 → 隐私与安全性」点「仍要打开」；或者在终端执行 `xattr -dr com.apple.quarantine /Applications/HopCat.app`。
+1. [下载 HopCat.dmg](https://github.com/liubao-cn/HopCat/releases/latest/download/HopCat.dmg)，双击打开，把小猫拖进「应用程序」，再从「应用程序」打开它。
+2. 第一次打开会被系统拦住，因为没有买苹果的开发者签名。先点「完成」，再到「系统设置 → 隐私与安全性」往下翻，点 HopCat 旁边的「仍要打开」。只有第一次需要这样。
 3. 在弹出的窗口里点「去开启」，然后在「辅助功能」里打开跳坞猫。
 
-装好后默认开机自动启动，可以在菜单栏的小猫头图标里关掉。品种、脾气、个头也在那里换。
+习惯用终端的话，一行就能装好，也不会被拦：
+
+```bash
+curl -fL https://github.com/liubao-cn/HopCat/releases/latest/download/HopCat.zip -o /tmp/HopCat.zip && ditto -x -k /tmp/HopCat.zip /Applications && open /Applications/HopCat.app
+```
+
+装好后默认开机自动启动。品种、脾气、个头、要不要溜出来，都在菜单栏的小猫头图标里改。
+
+### 升级
+
+有新版时，菜单栏的小猫头上会多个小点，点「升级」就行：自动下载、装好、重新打开，不用再拖一遍，也不用重新给权限。
+
+从 1.0.0 升级要手动装一次，因为那一版还没有这个功能。
 
 ## 权限和隐私
 
-- **辅助功能**：只用来读三样东西，程序坞图标的位置、名字和红点数字，以及播放器在菜单栏上的位置。它不点击、不输入，也不读窗口里的内容。
+- **辅助功能**：用来读程序坞图标的位置、名字和红点数字，以及状态栏图标的位置和属于哪个软件。它不点击、不输入，也不读窗口里的内容。
 - **不给权限也能玩**：它会按程序坞的设置估个大概，跟着你跳，只是落点差一点，也不会报信。
+- **溜出来时**：它会看窗口的位置和属于哪个软件，好知道哪里能站；还会看你停手了多久、有没有软件在用麦克风或不让屏幕变暗。不看窗口标题和内容，也不知道你按了什么键。
 - **听歌**：只问系统「哪个软件在出声」，不录音。
-- **不联网**，没有统计，也没有自动更新。
+- **联网**：只为检查和下载新版访问 GitHub，每天最多自动查一次，不带任何个人信息，可以关掉。没有统计。它今天逛过哪些软件只记在你的电脑上，第二天清空。
 
 ## 已知的限制
 
-- 因为用的是临时签名，每次更新后要重新给一次辅助功能权限：在列表里把旧的跳坞猫删掉，再打开新的。
 - 秋千按固定的节奏晃，跟不上真实的拍子。要合拍得录系统声音，权限太重，没有做。
-- 系统不告诉别的软件名字气泡在哪，小猫是按图标位置推算的。间距在 macOS 27 上量过，更早的系统上可能差几个像素。
 - 有全屏软件时它不出来，退出全屏后会补上没报的信。
+- 系统不告诉别的软件名字气泡在哪，小猫是按图标位置推算的。间距在 macOS 27 上量过，更早的系统上可能差几个像素。
+- 自己从源码编译的版本不能在线升级到正式版，要去下载页装一次。
 
 ## 从源码构建
 
@@ -51,14 +65,14 @@
 
 ```bash
 ./scripts/test.sh        # 跑检查
-./scripts/build-app.sh   # 打包，产物在 dist/
+./scripts/build-app.sh   # 打包，产物在 dist/（没有发布密钥时用临时签名）
 ```
 
 | 目录 | 内容 |
 |---|---|
 | `Sources/HopCatCore` | 小猫的脑子和画法。不碰系统接口，用模拟的程序坞就能完整检查 |
-| `Sources/HopCat` | 读程序坞、看谁在放歌、透明窗口、菜单和设置 |
-| `Tests` | 三个方位的落点、报信、脾气、省电，以及随机乱操作 |
+| `Sources/HopCat` | 读程序坞、看谁在放歌、透明窗口、菜单和设置、在线升级 |
+| `Tests` | 三个方位的落点、报信、脾气、省电、溜出来的规矩、升级签名，以及随机乱操作 |
 
 想加一个品种，在 `Sources/HopCatCore/Breed.swift` 里加一段就行。想看所有动作的连续画面：
 
@@ -72,9 +86,19 @@ HOPCAT_SHEETS=/tmp ./scripts/test.sh --filter Sheets
 /Applications/HopCat.app/Contents/MacOS/HopCat --diagnose
 ```
 
+### 发布新版
+
+发布在本机完成，签名密钥不进仓库、也不放在 GitHub 上：这样就算 GitHub 账号被盗，别人也推不了假更新。
+
+```bash
+./scripts/make-keys.sh   # 只做一次。生成的 ~/.config/hopcat-signing 要备份，丢了就再也推不了在线升级
+# 改好 VERSION 和 CHANGELOG.md，提交并推送，然后：
+./scripts/release.sh     # 检查、打包、签名、传到 GitHub，再从外面下载一遍核对
+```
+
 ## English
 
-HopCat is a little cat that lives behind your Mac's Dock. It hops from icon to icon as you move the pointer, sprints when you flick, taps the red badge when a new message arrives, and swings from the menu bar when music plays. Eight breeds, moods that change with how you treat it, and it works with the Dock on the left, bottom, or right. It needs macOS 14 or later. Accessibility permission is used only to read Dock icon positions, names, and badge counts. No network access. The interface is in Simplified Chinese.
+HopCat is a little cat that lives behind your Mac's Dock. It hops from icon to icon as you move the pointer, sprints when you flick, taps the red badge when a new message arrives, and swings from the menu bar when music plays. When you step away it sneaks out to stroll along window edges, and it hides the moment you come back. Eight breeds, moods that change with how you treat it, and it works with the Dock on the left, bottom, or right. It needs macOS 14 or later. Accessibility permission is used only to read Dock icon positions, names, and badge counts, and menu bar icon positions. It goes online only to check GitHub for signed updates, which you can turn off. The interface is in Simplified Chinese.
 
 ## 许可证
 

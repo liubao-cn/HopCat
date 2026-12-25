@@ -4,7 +4,7 @@ import CoreGraphics
 public enum Scene {
     /// 画布该以哪里为中心
     public static func center(_ b: Brain) -> CGPoint {
-        if b.mode == .hide { return b.peekPlace(b.peek) }
+        if b.mode == .hide || b.inCorner { return b.peekPlace(b.peek) }
         let up = 40 * b.scale; return CGPoint(x: b.feet.x + up * sin(b.tilt), y: b.feet.y - up * cos(b.tilt))
     }
 
@@ -12,9 +12,11 @@ public enum Scene {
         g.saveGState(); defer { g.restoreGState() }
         switch b.mode {
         case .hide: peeking(g, b)
+        case .roam where b.inCorner: peeking(g, b)
         case .swing: swinging(g, b)
         default:
             if b.clipped { clipBehindDock(g, b) }
+            if let r = b.ledgeClip { g.clip(to: r) }
             if b.mode == .dash, abs(b.speed) > 900 { speedLines(g, b) }
             body(g, b)
             if b.mode == .dizzy { let h = b.head, k = b.scale; for i in 0..<3 { let a = b.time * 5 + CGFloat(i) * tau / 3; CatArt.star(g, CGPoint(x: h.x + cos(a) * 25 * k, y: h.y - 33 * k + sin(a) * 7 * k), 8.5 * k, b.time * 2) } }
@@ -28,8 +30,8 @@ public enum Scene {
 
     /// 只留程序坞外面的部分，看起来就像躲在它后面
     private static func clipBehindDock(_ g: CGContext, _ b: Brain) {
-        let s = b.dock.screen, e = b.dock.edge
-        switch b.dock.side {
+        let s = b.dock.screen, e = b.hideout.edge
+        switch b.hideout.side {
         case .bottom: g.clip(to: CGRect(x: s.minX, y: s.minY, width: s.width, height: s.height - e))
         case .left: g.clip(to: CGRect(x: s.minX + e, y: s.minY, width: s.width - e, height: s.height))
         case .right: g.clip(to: CGRect(x: s.minX, y: s.minY, width: s.width - e, height: s.height))
@@ -38,11 +40,11 @@ public enum Scene {
 
     private static func peeking(_ g: CGContext, _ b: Brain) {
         guard b.peek > 0.02 else { return }
-        let p = b.peekPlace(b.peek), k = b.scale, side = b.dock.side
+        let p = b.peekPlace(b.peek), k = b.scale, h = b.hideout, side = h.side
         g.saveGState(); clipBehindDock(g, b); g.translateBy(x: p.x, y: p.y + b.nod * k); g.rotate(by: b.peekTilt); g.scaleBy(x: k * b.peekTurn, y: k); CatArt.draw(g, b.pose, b.breed, look(b), headOnly: true); g.restoreGState()
         guard b.peek > 0.62 else { return }
-        if side == .bottom { for s in [-1, 1] as [CGFloat] { CatArt.paw(g, b.breed, CGPoint(x: b.along + s * 21 * k, y: b.dock.point(0, b.dock.edge - 1.5 * k).y), 0, k) } }
-        else { let x = b.dock.point(0, b.dock.edge - 1.5 * k).x; for d in [27, 42] as [CGFloat] { CatArt.paw(g, b.breed, CGPoint(x: x, y: b.along + d * k), side.wallAngle, k) } }
+        if side == .bottom { for s in [-1, 1] as [CGFloat] { CatArt.paw(g, b.breed, CGPoint(x: h.along + s * 21 * k, y: b.dock.point(0, h.edge - 1.5 * k, side: side).y), 0, k) } }
+        else { let x = b.dock.point(0, h.edge - 1.5 * k, side: side).x; for d in [27, 42] as [CGFloat] { CatArt.paw(g, b.breed, CGPoint(x: x, y: h.along + d * k), side.wallAngle, k) } }
     }
 
     private static func swinging(_ g: CGContext, _ b: Brain) {

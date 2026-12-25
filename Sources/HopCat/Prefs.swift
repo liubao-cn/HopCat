@@ -17,16 +17,20 @@ final class Prefs: ObservableObject {
     @Published var bounce: Double { didSet { keep("bounce", bounce) } }
     @Published var reports: Bool { didSet { keep("reports", reports) } }
     @Published var swings: Bool { didSet { keep("swings", swings) } }
+    /// 你停手几分钟后它可以溜出来；0 表示不出来
+    @Published var roamAfter: Double { didSet { keep("roamAfter", roamAfter) } }
+    /// 每天自己看一次有没有新版
+    @Published var checks: Bool { didSet { keep("checks", checks) } }
     /// 只在这次运行里躲着，重启后会出来
     @Published var away = false { didSet { onChange?() } }
     var welcomed: Bool { get { store.bool(forKey: "welcomed") } set { store.set(newValue, forKey: "welcomed") } }
 
     private init() {
-        store.register(defaults: ["breed": "orange", "temper": "", "size": 46.0, "lag": 1.0, "bounce": 1.0, "reports": true, "swings": true])
-        breed = store.string(forKey: "breed") ?? "orange"; temper = store.string(forKey: "temper") ?? ""; size = store.double(forKey: "size"); lag = store.double(forKey: "lag"); bounce = store.double(forKey: "bounce"); reports = store.bool(forKey: "reports"); swings = store.bool(forKey: "swings")
+        store.register(defaults: ["breed": "orange", "temper": "", "size": 46.0, "lag": 1.0, "bounce": 1.0, "reports": true, "swings": true, "roamAfter": 2.0, "checks": true])
+        breed = store.string(forKey: "breed") ?? "orange"; temper = store.string(forKey: "temper") ?? ""; size = store.double(forKey: "size"); lag = store.double(forKey: "lag"); bounce = store.double(forKey: "bounce"); reports = store.bool(forKey: "reports"); swings = store.bool(forKey: "swings"); roamAfter = store.double(forKey: "roamAfter"); checks = store.bool(forKey: "checks")
     }
     func apply(to b: Brain) {
-        b.breed = .named(breed); b.temperLock = TemperID(rawValue: temper); b.size = min(max(size, 30), 90); b.lag = min(max(lag, 0.3), 2.5); b.bounce = min(max(bounce, 0.4), 2); b.reportsOn = reports; b.swingsOn = swings
+        b.breed = .named(breed); b.temperLock = TemperID(rawValue: temper); b.size = min(max(size, 30), 90); b.lag = min(max(lag, 0.3), 2.5); b.bounce = min(max(bounce, 0.4), 2); b.reportsOn = reports; b.swingsOn = swings; b.roamsOn = roamAfter > 0
     }
 }
 
@@ -45,6 +49,8 @@ enum LoginItem {
 enum Permission {
     static var ok: Bool { AXIsProcessTrusted() }
     static func ask() {
+        /* 换过签名后，系统里那条旧的授权会「开着却不管用」。先清掉自己那条，再重新申请 */
+        if let id = Bundle.main.bundleIdentifier { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil"); p.arguments = ["reset", "Accessibility", id]; p.standardOutput = FileHandle.nullDevice; if (try? p.run()) != nil { p.waitUntilExit() } }
         _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(u) }
     }

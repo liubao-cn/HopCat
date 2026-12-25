@@ -9,14 +9,16 @@ private final class Live: ObservableObject {
     @Published var allowed = Permission.ok
     @Published var login = LoginItem.on
     @Published var music = false
+    @Published var diary = Diary.line
     func pull(_ d: Director) {
         let b = d.brain; if temper != b.temperID { temper = b.temperID }; let e = Double(b.energy), m = Double(b.mood + 1) / 2; if abs(e - energy) > 0.005 { energy = e }; if abs(m - mood) > 0.005 { mood = m }
-        if allowed != Permission.ok { allowed = Permission.ok }; if login != LoginItem.on { login = LoginItem.on }; if music != b.headphones { music = b.headphones }
+        if allowed != Permission.ok { allowed = Permission.ok }; if login != LoginItem.on { login = LoginItem.on }; if music != b.headphones { music = b.headphones }; if diary != Diary.line { diary = Diary.line }
     }
 }
 
 struct SettingsView: View {
     let director: Director
+    var upgradedFrom: String?
     @ObservedObject private var prefs = Prefs.shared
     @StateObject private var live = Live()
     @State private var problem = ""
@@ -32,9 +34,10 @@ struct SettingsView: View {
                 }
                 Spacer(minLength: 0)
             }
+            UpdateCard(upgradedFrom: upgradedFrom)
             if !live.allowed {
                 HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 3) { Text("还差一个权限").font(.headline); Text("现在它能跟着鼠标跳，但看不清图标在哪，也看不到红点。在「辅助功能」里打开跳坞猫，它就能准确落在图标上，还能报信。只看图标的位置、名字和红点，不联网。").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    VStack(alignment: .leading, spacing: 3) { Text("还差一个权限").font(.headline); Text("现在它能跟着鼠标跳，但看不清图标在哪，也看不到红点。在「辅助功能」里打开跳坞猫，它就能准确落在图标上，还能报信。只看图标的位置、名字和红点，什么都不上传。").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     Spacer(); Button("去开启") { Permission.ask() }.keyboardShortcut(.defaultAction)
                 }.padding(12).background(Color.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
             }
@@ -49,12 +52,14 @@ struct SettingsView: View {
             Picker("脾气", selection: $prefs.temper) { Text("自动变化").tag(""); ForEach(TemperID.allCases, id: \.rawValue) { Text(Temper.of($0).name).tag($0.rawValue) } }.pickerStyle(.segmented)
             HStack(spacing: 18) { Gauge("精力", live.energy, .orange); Gauge("心情", live.mood, .pink) }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) { Row("个头", $prefs.size, 34...76); Row("慢半拍", $prefs.lag, 0.3...2.5); Row("跳多高", $prefs.bounce, 0.4...2) }
+            HStack { Picker("没人时溜出来逛逛", selection: $prefs.roamAfter) { Text("不出来").tag(0.0); ForEach([1.0, 2, 5, 10], id: \.self) { Text("停手 \(Int($0)) 分钟后").tag($0) } }.fixedSize(); Text(live.diary).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
             HStack(spacing: 20) {
                 Toggle("来消息时报信", isOn: $prefs.reports); Toggle("放歌时荡秋千", isOn: $prefs.swings)
                 Toggle("开机自动启动", isOn: Binding(get: { live.login }, set: { on in problem = LoginItem.set(on).map { LoginItem.placed ? $0 : "请先把跳坞猫拖到「应用程序」文件夹，再打开这一项。" } ?? (LoginItem.needsApproval ? "还要在「系统设置 → 通用 → 登录项」里允许一下。" : ""); live.login = LoginItem.on }))
                 Spacer(); Button("还原手感") { prefs.size = 46; prefs.lag = 1; prefs.bounce = 1 }
             }.toggleStyle(.checkbox)
             if !problem.isEmpty { Text(problem).font(.callout).foregroundStyle(.orange) }
+            Divider(); VersionRow()
         }
         .padding(20).frame(width: 600).onAppear { live.pull(director) }.onReceive(tick) { _ in live.pull(director) }
     }

@@ -47,15 +47,18 @@ enum AppIcon {
             try? NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(dir)/icon_\(name).png"))
         }
     }
-    /// 菜单栏用的单色小猫头
-    static let menuBar: NSImage = {
+    /// 菜单栏用的单色小猫头；有新版时右上角多个小点
+    static let menuBar = catHead(dot: false), menuBarDot = catHead(dot: true)
+    private static func catHead(dot: Bool) -> NSImage {
         let i = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             let p = NSBezierPath(); p.move(to: NSPoint(x: 2.2, y: 9.8)); p.curve(to: NSPoint(x: 3.2, y: 2.2), controlPoint1: NSPoint(x: 1.8, y: 7), controlPoint2: NSPoint(x: 2.2, y: 3.6)); p.curve(to: NSPoint(x: 6.6, y: 4.9), controlPoint1: NSPoint(x: 4.2, y: 1.8), controlPoint2: NSPoint(x: 5.6, y: 3.6)); p.curve(to: NSPoint(x: 11.4, y: 4.9), controlPoint1: NSPoint(x: 8, y: 4.4), controlPoint2: NSPoint(x: 10, y: 4.4)); p.curve(to: NSPoint(x: 14.8, y: 2.2), controlPoint1: NSPoint(x: 12.4, y: 3.6), controlPoint2: NSPoint(x: 13.8, y: 1.8)); p.curve(to: NSPoint(x: 15.8, y: 9.8), controlPoint1: NSPoint(x: 15.8, y: 3.6), controlPoint2: NSPoint(x: 16.2, y: 7)); p.curve(to: NSPoint(x: 9, y: 15.8), controlPoint1: NSPoint(x: 15.8, y: 13.6), controlPoint2: NSPoint(x: 12.8, y: 15.8)); p.curve(to: NSPoint(x: 2.2, y: 9.8), controlPoint1: NSPoint(x: 5.2, y: 15.8), controlPoint2: NSPoint(x: 2.2, y: 13.6)); p.close()
             NSColor.black.setFill(); p.fill(); let g = NSGraphicsContext.current!; g.compositingOperation = .destinationOut
-            for x in [6.2, 11.8] as [CGFloat] { NSBezierPath(ovalIn: NSRect(x: x - 1.15, y: 8, width: 2.3, height: 2.9)).fill() }; NSBezierPath(ovalIn: NSRect(x: 8.2, y: 11.6, width: 1.6, height: 1.1)).fill(); return true
+            for x in [6.2, 11.8] as [CGFloat] { NSBezierPath(ovalIn: NSRect(x: x - 1.15, y: 8, width: 2.3, height: 2.9)).fill() }; NSBezierPath(ovalIn: NSRect(x: 8.2, y: 11.6, width: 1.6, height: 1.1)).fill()
+            if dot { NSBezierPath(ovalIn: NSRect(x: 11.2, y: -0.6, width: 7.6, height: 7.6)).fill(); g.compositingOperation = .sourceOver; NSBezierPath(ovalIn: NSRect(x: 12.6, y: 0.8, width: 4.8, height: 4.8)).fill() }
+            return true
         }
-        i.isTemplate = true; i.accessibilityDescription = "跳坞猫"; return i
-    }()
+        i.isTemplate = true; i.accessibilityDescription = dot ? "跳坞猫，有新版本" : "跳坞猫"; return i
+    }
     static func head(_ b: Breed, _ size: CGFloat) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: true) { r in guard let g = NSGraphicsContext.current?.cgContext else { return false }; g.translateBy(x: r.midX, y: r.midY + size * 0.09); g.scaleBy(x: size / 82, y: size / 82); CatArt.portrait(g, b); return true }
     }

@@ -11,9 +11,9 @@ final class MusicWatcher {
 
     private static func address(_ s: AudioObjectPropertySelector) -> AudioObjectPropertyAddress { AudioObjectPropertyAddress(mSelector: s, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain) }
     /// 这里要读的两个值（进程号、有没有出声）都是 4 字节整数
-    private static func number(_ id: AudioObjectID, _ s: AudioObjectPropertySelector) -> Int32? { var a = address(s), v: Int32 = 0, n = UInt32(MemoryLayout<Int32>.size); return AudioObjectGetPropertyData(id, &a, 0, nil, &n, &v) == noErr ? v : nil }
-    private func processes() -> [AudioObjectID] {
-        var a = Self.address(kAudioHardwarePropertyProcessObjectList), n: UInt32 = 0
+    static func number(_ id: AudioObjectID, _ s: AudioObjectPropertySelector) -> Int32? { var a = address(s), v: Int32 = 0, n = UInt32(MemoryLayout<Int32>.size); return AudioObjectGetPropertyData(id, &a, 0, nil, &n, &v) == noErr ? v : nil }
+    static func processes() -> [AudioObjectID] {
+        let system = AudioObjectID(kAudioObjectSystemObject); var a = address(kAudioHardwarePropertyProcessObjectList), n: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &a, 0, nil, &n) == noErr, n > 0 else { return [] }
         var ids = [AudioObjectID](repeating: 0, count: Int(n) / MemoryLayout<AudioObjectID>.size); return AudioObjectGetPropertyData(system, &a, 0, nil, &n, &ids) == noErr ? ids : []
     }
@@ -43,7 +43,7 @@ final class MusicWatcher {
     /// 有音乐软件开着、出过声
     var nearby: Bool { !watched.isEmpty || playing }
     func refresh() {
-        let mine = processes().compactMap { id in owner(id).map { (id, $0) } }, live = Set(mine.map(\.0))
+        let mine = Self.processes().compactMap { id in owner(id).map { (id, $0) } }, live = Set(mine.map(\.0))
         for (id, block) in watched where !live.contains(id) { var a = Self.address(kAudioProcessPropertyIsRunningOutput); AudioObjectRemovePropertyListenerBlock(id, &a, .main, block); watched[id] = nil }
         for (id, _) in mine where watched[id] == nil { var a = Self.address(kAudioProcessPropertyIsRunningOutput); let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.refresh() }; if AudioObjectAddPropertyListenerBlock(id, &a, .main, block) == noErr { watched[id] = block } }
         let now = mine.first { id, app in told[app.bundleIdentifier ?? ""] ?? (Self.number(id, kAudioProcessPropertyIsRunningOutput) == 1) }

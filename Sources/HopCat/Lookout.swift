@@ -1,0 +1,53 @@
+import AppKit
+import CoreAudio
+import HopCatCore
+import IOKit.pwr_mgt
+
+/// 放哨：看你是不是停手了、是不是在开会看视频，好让小猫决定能不能溜出来。
+/// 只知道你停手了多久，不知道你按了什么、点了哪里。
+enum Lookout {
+    static var idle: Double {
+        let any = CGEventType(rawValue: ~0)!; return [CGEventSourceStateID.hidSystemState, .combinedSessionState].map { CGEventSource.secondsSinceLastEventType($0, eventType: any) }.min() ?? 0
+    }
+    /// 有软件不让屏幕变暗（放视频、开会、演示），或者有软件在用麦克风
+    static var busy: Bool {
+        var d: Unmanaged<CFDictionary>?
+        if IOPMCopyAssertionsStatus(&d) == kIOReturnSuccess, let s = d?.takeRetainedValue() as? [String: Int], (s[kIOPMAssertPreventUserIdleDisplaySleep] ?? 0) + (s[kIOPMAssertionTypeNoDisplaySleep] ?? 0) > 0 { return true }
+        return MusicWatcher.processes().contains { MusicWatcher.number($0, kAudioProcessPropertyIsRunningInput) == 1 && MusicWatcher.number($0, kAudioProcessPropertyPID).flatMap { NSRunningApplication(processIdentifier: $0) } != nil }
+    }
+    /// 屏幕上的窗口，从前到后。只取位置和软件名，不读标题和内容
+    static func windows() -> [WindowBox] {
+        let me = ProcessInfo.processInfo.processIdentifier, list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.compactMap { w in
+            guard w[kCGWindowLayer as String] as? Int == 0, w[kCGWindowOwnerPID as String] as? Int32 != me, w[kCGWindowAlpha as String] as? Double ?? 1 > 0.1, let id = w[kCGWindowNumber as String] as? Int, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
+            return WindowBox(id: id, app: w[kCGWindowOwnerName as String] as? String ?? "", frame: r)
+        }
+    }
+    /// 状态栏里都有哪些软件的图标。只读位置和软件名；一个个问要点时间，别在主线程上调
+    static func menuIcons(on screen: CGRect, menuBar: CGFloat) -> [MenuIcon] {
+        guard AXIsProcessTrusted() else { return [] }
+        func value(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
+        return NSWorkspace.shared.runningApplications.flatMap { a -> [MenuIcon] in
+            guard a != .current, let name = a.localizedName, let id = a.bundleIdentifier, !id.hasPrefix("com.apple.") else { return [] }
+            let e = AXUIElementCreateApplication(a.processIdentifier); AXUIElementSetMessagingTimeout(e, 0.2)
+            guard let bar = value(e, "AXExtrasMenuBar"), CFGetTypeID(bar) == AXUIElementGetTypeID(), let kids = value(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] else { return [] }
+            return kids.compactMap { k in
+                var p = CGPoint.zero, s = CGSize.zero; guard let x = value(k, kAXPositionAttribute), let y = value(k, kAXSizeAttribute), AXValueGetValue(x as! AXValue, .cgPoint, &p), AXValueGetValue(y as! AXValue, .cgSize, &s), s.width > 4, p.y < menuBar, screen.contains(CGPoint(x: p.x + s.width / 2, y: p.y + s.height / 2)) else { return nil }
+                return MenuIcon(x: p.x + s.width / 2, app: name)
+            }
+        }
+    }
+    static func ledges(_ d: DockState) -> [Ledge] {
+        let s = d.screen, e = d.edge + 34, dock = d.side == .left ? CGRect(x: s.minX, y: s.minY, width: e, height: s.height) : d.side == .right ? CGRect(x: s.maxX - e, y: s.minY, width: e, height: s.height) : CGRect(x: s.minX, y: s.maxY - e, width: s.width, height: e)
+        return Ledges.find(windows(), screen: s, menuBar: d.menuBar, keepOut: d.visible ? dock : .zero)
+    }
+}
+
+/// 今天的足迹：只记去过哪些软件的窗口，存在本机，第二天清零
+enum Diary {
+    private static let store = UserDefaults.standard
+    private static var today: String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }
+    static var places: [String] { store.string(forKey: "diaryDay") == today ? store.stringArray(forKey: "diaryPlaces") ?? [] : [] }
+    static func add(_ names: [String]) { var p = places; for n in names where !p.contains(n) { p.append(n) }; store.set(today, forKey: "diaryDay"); store.set(p, forKey: "diaryPlaces") }
+    static var line: String { let p = places; return p.isEmpty ? "今天还没溜出去过" : "今天逛过：" + p.prefix(6).joined(separator: "、") + (p.count > 6 ? " 等 \(p.count) 个软件" : "") }
+}

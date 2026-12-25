@@ -53,8 +53,8 @@ public struct DockState: Equatable, Sendable {
     var start: CGFloat { (icons.first.map { $0.along - $0.size / 2 }) ?? (side.sideways ? screen.midY : screen.midX) }
     var end: CGFloat { (icons.last.map { $0.along + $0.size / 2 }) ?? (side.sideways ? screen.midY : screen.midX) }
 
-    public func point(_ along: CGFloat, _ normal: CGFloat) -> CGPoint {
-        switch side {
+    public func point(_ along: CGFloat, _ normal: CGFloat, side other: Side? = nil) -> CGPoint {
+        switch other ?? side {
         case .bottom: CGPoint(x: along, y: screen.maxY - normal)
         case .left: CGPoint(x: screen.minX + normal, y: along)
         case .right: CGPoint(x: screen.maxX - normal, y: along)

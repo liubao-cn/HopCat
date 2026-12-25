@@ -20,4 +20,15 @@ import Testing
         }
         let r = Rig(.left); r.brain.swingPivot = CGPoint(x: 1400, y: 30); r.brain.playing(true); SheetKit.film(r, "swing", frames: 330, every: 15, cols: 11) { _ in }
     }
+
+    /// 溜出去逛一趟
+    @Test func roaming() {
+        let wins = [WindowBox(id: 1, app: "备忘录", frame: CGRect(x: 300, y: 250, width: 500, height: 300)), WindowBox(id: 2, app: "微信", frame: CGRect(x: 1000, y: 420, width: 600, height: 400)), WindowBox(id: 3, app: "终端", frame: CGRect(x: 700, y: 700, width: 500, height: 300))]
+        let full = [WindowBox(id: 9, app: "终端", frame: CGRect(x: 57, y: 30, width: 1863, height: 1050))], area = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        for (name, w) in [("roam", wins), ("roam-low", full)] {
+            let r = Rig(.left); r.brain.ledges = Ledges.find(w, screen: area, menuBar: 30, keepOut: CGRect(x: 0, y: 0, width: 90, height: 1080)); r.pointer = CGPoint(x: 900, y: 1000); r.brain.free = true; r.brain.menuIcons = [MenuIcon(x: 700, app: "甲"), MenuIcon(x: 1100, app: "乙"), MenuIcon(x: 1450, app: "丙")]
+            SheetKit.film(r, name, frames: 120 * 60, every: 54, cols: 19, cell: 105, windows: w) { _ in }
+            r.brain.free = false; SheetKit.film(r, name + "-flee", frames: 60, every: 4, cols: 15, cell: 105, windows: w) { _ in }
+        }
+    }
 }
