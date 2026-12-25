@@ -37,8 +37,10 @@ gh release create "$TAG" dist/HopCat.dmg dist/HopCat.zip dist/update.json --repo
 gh release edit "$TAG" --repo "$REPO" --draft=false --latest
 git fetch -q origin --tags
 
-for i in 1 2 3 4 5 6; do curl -fsSL "$WEB/latest/download/update.json" -o "$TMP/live.json" && cmp -s "$TMP/live.json" dist/update.json && break; sleep 5; done
-cmp "$TMP/live.json" dist/update.json || stop "公开后下载到的更新说明不对，去 $WEB 看看"
+# 「最新版」的跳转在 GitHub 那边有几分钟缓存，耐心等它生效
+echo "已经公开，等下载地址生效（最多 10 分钟）"
+for i in $(seq 1 60); do curl -fsSL "$WEB/latest/download/update.json" -o "$TMP/live.json" 2>/dev/null && cmp -s "$TMP/live.json" dist/update.json && break; sleep 10; done
+cmp "$TMP/live.json" dist/update.json || { echo "已经发布了，但在线升级还拿不到新版，过会儿去 $WEB 看看"; exit 1; }
 curl -fsSL "$WEB/download/$TAG/HopCat.zip" | cmp - dist/HopCat.zip
 curl -fsSL "$WEB/latest/download/HopCat.dmg" | cmp - dist/HopCat.dmg
 echo "发布好了：$WEB/tag/$TAG"
