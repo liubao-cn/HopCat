@@ -83,7 +83,7 @@ final class Stage {
         case .snore(let p, let s): art = Sprites.snore; at = p; move = CGVector(dx: s * 13, dy: -26); life = 1.9; grow = (0.75, 1.25)
         case .alert(let p): art = Sprites.alert; at = p; life = 1.5
         case .pawPrint(let p, let size, let angle): art = Sprites.paw; at = p; life = 1; grow = (size / 12, size / 15); spin = -angle
-        case .step(let p, let way): art = Sprites.paw; at = p; life = 3.4; grow = (0.17, 0.17); spin = way > 0 ? -.pi / 2 : .pi / 2; strong = 0.55
+        case .step(let p, let way): art = Sprites.paw; at = p; life = 3.4; grow = (0.24, 0.24); spin = way > 0 ? -.pi / 2 : .pi / 2; strong = 0.55
         }
         guard let art, let host = root.layer else { return }
         let l = CALayer(); l.contents = art; l.contentsScale = Sprites.scale; l.bounds = CGRect(x: 0, y: 0, width: CGFloat(art.width) / Sprites.scale, height: CGFloat(art.height) / Sprites.scale); l.zPosition = 10; l.opacity = 0; l.setAffineTransform(CGAffineTransform(rotationAngle: spin))

@@ -7,7 +7,7 @@ final class Director: NSObject {
     private let reader = DockReader(), guess = DockGuess(), stage = Stage(), swing = Stage(), roam = Stage()
     private var link: CADisplayLink?, last: CFTimeInterval = 0, sleptAt: CFTimeInterval?, nap: Timer?, heart: Timer?, sentry: Timer?, monitors: [Any] = []
     private var hoverEnded: CFTimeInterval = 0, spot: CGRect?, rate: Float = 0, launches: [String: DispatchWorkItem] = [:], blankSwing: DispatchWorkItem?
-    private var trusted = false
+    private var trusted = false, iconsAsked = false
     var onState: (() -> Void)?
 
     func start() {
@@ -54,8 +54,8 @@ final class Director: NSObject {
         let hovering = brain.hovered != nil; if hovering { hoverEnded = now }
         brain.update(dock(p, calm: now - hoverEnded > 0.4))
         brain.pointer = p; brain.pointerOnMusic = spot?.contains(p) == true; brain.step(CGFloat(dt)); draw()
-        /* 跑跳时用屏幕的最高帧率，坐着、荡着用一般的，躲着眨眼用最低的 */
-        let want: Float = [.hop, .dash, .skid, .pat].contains(brain.mode) ? Float(NSScreen.main?.maximumFramesPerSecond ?? 60) : brain.mode == .hide || brain.napping ? 30 : 48
+        /* 跑跳时用屏幕的最高帧率，坐着、荡着用一般的，溜达和躲着眨眼用低的 */
+        let want: Float = [.hop, .dash, .skid, .pat].contains(brain.mode) ? Float(NSScreen.main?.maximumFramesPerSecond ?? 60) : brain.mode == .hide || brain.napping ? 30 : brain.mode == .roam ? 36 : 48
         if want != rate { rate = want; l.preferredFrameRateRange = CAFrameRateRange(minimum: min(want, 30), maximum: max(want, 60), preferred: want) }
         if brain.canRest { sleep() }
     }
@@ -80,7 +80,8 @@ final class Director: NSObject {
         let idle = Lookout.idle, minutes = Prefs.shared.roamAfter; brain.away = idle > 60
         let free = minutes > 0 && idle >= minutes * 60 && !Prefs.shared.away && !Lookout.busy
         if free { let l = Lookout.ledges(brain.dock); if l != brain.ledges { brain.ledges = l; wake() } }
-        if free != brain.free { brain.free = free; watch(free); if free { findMenuIcons() }; wake() }
+        if free != brain.free { brain.free = free; watch(free); wake() }
+        if !free { iconsAsked = false } else if !iconsAsked, !brain.dock.icons.isEmpty { iconsAsked = true; findMenuIcons() }   // 刚启动时还没认全屏幕，等认全了再找
         if !brain.queue.isEmpty || brain.headphones || free { let was = brain.holdOn; brain.holdOn = Displays.coveredByFullscreen(brain.dock.screen); if !brain.holdOn, was || !brain.queue.isEmpty { wake() } } else { brain.holdOn = false }
         onState?()
     }

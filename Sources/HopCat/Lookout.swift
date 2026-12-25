@@ -17,9 +17,9 @@ enum Lookout {
     }
     /// 屏幕上的窗口，从前到后。只取位置和软件名，不读标题和内容
     static func windows() -> [WindowBox] {
-        let me = ProcessInfo.processInfo.processIdentifier, list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { w in
-            guard w[kCGWindowLayer as String] as? Int == 0, w[kCGWindowOwnerPID as String] as? Int32 != me, w[kCGWindowAlpha as String] as? Double ?? 1 > 0.1, let id = w[kCGWindowNumber as String] as? Int, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
+            guard w[kCGWindowLayer as String] as? Int == 0, w[kCGWindowAlpha as String] as? Double ?? 1 > 0.1, let id = w[kCGWindowNumber as String] as? Int, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
             return WindowBox(id: id, app: w[kCGWindowOwnerName as String] as? String ?? "", frame: r)
         }
     }
@@ -28,12 +28,13 @@ enum Lookout {
         guard AXIsProcessTrusted() else { return [] }
         func value(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
         return NSWorkspace.shared.runningApplications.flatMap { a -> [MenuIcon] in
-            guard a != .current, let name = a.localizedName, let id = a.bundleIdentifier, !id.hasPrefix("com.apple.") else { return [] }
+            guard a != .current, let full = a.localizedName, let id = a.bundleIdentifier, !id.hasPrefix("com.apple.") else { return [] }
             let e = AXUIElementCreateApplication(a.processIdentifier); AXUIElementSetMessagingTimeout(e, 0.2)
             guard let bar = value(e, "AXExtrasMenuBar"), CFGetTypeID(bar) == AXUIElementGetTypeID(), let kids = value(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] else { return [] }
             return kids.compactMap { k in
                 var p = CGPoint.zero, s = CGSize.zero; guard let x = value(k, kAXPositionAttribute), let y = value(k, kAXSizeAttribute), AXValueGetValue(x as! AXValue, .cgPoint, &p), AXValueGetValue(y as! AXValue, .cgSize, &s), s.width > 4, p.y < menuBar, screen.contains(CGPoint(x: p.x + s.width / 2, y: p.y + s.height / 2)) else { return nil }
-                return MenuIcon(x: p.x + s.width / 2, app: name)
+                /* 有的图标归一个后台小程序管，名字带个 Service、Helper 之类的尾巴 */
+                return MenuIcon(x: p.x + s.width / 2, app: full.replacingOccurrences(of: " (Service|Helper|Agent)$", with: "", options: .regularExpression))
             }
         }
     }
