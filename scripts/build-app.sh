@@ -23,6 +23,7 @@ sed "s/__VERSION__/$VERSION/g" scripts/Info.plist > "$APP/Contents/Info.plist"
 echo '"CFBundleDisplayName" = "跳坞猫"; "CFBundleName" = "跳坞猫";' > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
 echo '"CFBundleDisplayName" = "HopCat"; "CFBundleName" = "HopCat";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 cp LICENSE "$APP/Contents/Resources/"
+cp -R Assets/Sounds "$APP/Contents/Resources/Sounds"
 plutil -lint -s "$APP/Contents/Info.plist"
 
 ./scripts/sign.sh "$APP"

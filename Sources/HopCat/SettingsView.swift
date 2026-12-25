@@ -22,6 +22,8 @@ struct SettingsView: View {
     @ObservedObject private var prefs = Prefs.shared
     @StateObject private var live = Live()
     @State private var problem = ""
+    @State private var credits = false
+    private let voice = Voice()
     private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -52,11 +54,12 @@ struct SettingsView: View {
             Picker("脾气", selection: $prefs.temper) { Text("自动变化").tag(""); ForEach(TemperID.allCases, id: \.rawValue) { Text(Temper.of($0).name).tag($0.rawValue) } }.pickerStyle(.segmented)
             HStack(spacing: 18) { Gauge("精力", live.energy, .orange); Gauge("心情", live.mood, .pink) }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) { Row("个头", $prefs.size, 34...76); Row("慢半拍", $prefs.lag, 0.3...2.5); Row("跳多高", $prefs.bounce, 0.4...2) }
+            HStack { Spacer(); Button("还原手感") { prefs.size = 46; prefs.lag = 1; prefs.bounce = 1 }.controlSize(.small) }.padding(.top, -8)
             HStack { Picker("没人时溜出来逛逛", selection: $prefs.roamAfter) { Text("不出来").tag(0.0); ForEach([1.0, 2, 5, 10], id: \.self) { Text("停手 \(Int($0)) 分钟后").tag($0) } }.fixedSize(); Text(live.diary).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
-            HStack(spacing: 20) {
-                Toggle("来消息时报信", isOn: $prefs.reports); Toggle("放歌时荡秋千", isOn: $prefs.swings)
+            HStack { Picker("声音", selection: $prefs.voice) { ForEach(Voice.When.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) } }.fixedSize(); Slider(value: $prefs.volume, in: 0.1...1).frame(width: 130).accessibilityLabel("音量").disabled(prefs.voice == "never"); Button("听一声") { voice.play(Sound(cue: .hi, touched: true), breed: prefs.breed) }.disabled(prefs.voice == "never"); Spacer(); Button("声音来自") { credits = true }.popover(isPresented: $credits) { ScrollView { Text(Voice.credits).font(.caption).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding() }.frame(width: 520, height: 340) } }
+            HStack(spacing: 16) {
+                Toggle("按点吃饭、上厕所", isOn: $prefs.daily); Toggle("来消息时报信", isOn: $prefs.reports); Toggle("放歌时荡秋千", isOn: $prefs.swings)
                 Toggle("开机自动启动", isOn: Binding(get: { live.login }, set: { on in problem = LoginItem.set(on).map { LoginItem.placed ? $0 : "请先把跳坞猫拖到「应用程序」文件夹，再打开这一项。" } ?? (LoginItem.needsApproval ? "还要在「系统设置 → 通用 → 登录项」里允许一下。" : ""); live.login = LoginItem.on }))
-                Spacer(); Button("还原手感") { prefs.size = 46; prefs.lag = 1; prefs.bounce = 1 }
             }.toggleStyle(.checkbox)
             if !problem.isEmpty { Text(problem).font(.callout).foregroundStyle(.orange) }
             Divider(); VersionRow()

@@ -1,5 +1,4 @@
 import AppKit
-import ApplicationServices
 import CoreAudio
 
 /// 看看有没有音乐软件正在出声。只问系统「谁在出声」，不录音，也不需要权限。
@@ -51,19 +50,5 @@ final class MusicWatcher {
         else if playing, off == nil {   // 两首歌之间会断一下，等两秒再摘耳机
             let w = DispatchWorkItem { [weak self] in self?.off = nil; self?.playing = false; self?.onChange?(false) }; off = w; DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
         }
-    }
-
-    /// 播放器在菜单栏上的图标在哪（y 向下）。读不到就给个靠右的位置。
-    func menuBarSpot(on screen: CGRect, menuBar: CGFloat) -> CGRect {
-        let spare = CGRect(x: screen.maxX - 420, y: screen.minY, width: 60, height: max(menuBar - screen.minY, 1))
-        guard AXIsProcessTrusted(), let pid = player?.processIdentifier else { return spare }
-        func value(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
-        let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.3)
-        guard let bar = value(app, "AXExtrasMenuBar"), let kids = value(bar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement] else { return spare }
-        let all = kids.compactMap { k -> CGRect? in
-            var p = CGPoint.zero, s = CGSize.zero; guard let a = value(k, kAXPositionAttribute), let b = value(k, kAXSizeAttribute), AXValueGetValue(a as! AXValue, .cgPoint, &p), AXValueGetValue(b as! AXValue, .cgSize, &s) else { return nil }
-            let r = CGRect(origin: p, size: s); return s.width > 4 && screen.contains(CGPoint(x: r.midX, y: r.midY)) ? r : nil
-        }
-        return all.reduce(CGRect.null) { $0.union($1) }.isNull ? spare : all.reduce(CGRect.null) { $0.union($1) }
     }
 }

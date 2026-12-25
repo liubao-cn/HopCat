@@ -44,11 +44,19 @@ enum Lookout {
     }
 }
 
-/// 今天的足迹：只记去过哪些软件的窗口，存在本机，第二天清零
+/// 今天的足迹：去过哪些软件的窗口、吃了几顿、干了什么。只存在本机，第二天清零
 enum Diary {
     private static let store = UserDefaults.standard
     private static var today: String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }
     static var places: [String] { store.string(forKey: "diaryDay") == today ? store.stringArray(forKey: "diaryPlaces") ?? [] : [] }
-    static func add(_ names: [String]) { var p = places; for n in names where !p.contains(n) { p.append(n) }; store.set(today, forKey: "diaryDay"); store.set(p, forKey: "diaryPlaces") }
+    private static func open() { if store.string(forKey: "diaryDay") != today { store.set(today, forKey: "diaryDay"); store.removeObject(forKey: "diaryPlaces"); store.removeObject(forKey: "diaryDeeds") } }
+    static func add(_ names: [String]) { open(); var p = places; for n in names where !p.contains(n) { p.append(n) }; store.set(p, forKey: "diaryPlaces") }
+    static func did(_ d: Deed) {
+        open(); var c = deeds; let k: String; switch d { case .ate(let fed): k = fed ? "你喂了" : "自己吃了"; case .rolled: k = "打滚"; case .tantrum: k = "撒泼"; case .peed: k = "嘘嘘"; case .pooped: k = "埋屎"; case .raced: k = "跑酷" }
+        c[k, default: 0] += 1; store.set(c, forKey: "diaryDeeds")
+    }
+    private static var deeds: [String: Int] { store.string(forKey: "diaryDay") == today ? store.dictionary(forKey: "diaryDeeds") as? [String: Int] ?? [:] : [:] }
+    /// 比如「你喂了 1 顿、埋屎 1 次、跑酷 2 次」
+    static var acts: String { let c = deeds; return ["你喂了", "自己吃了", "撒泼", "嘘嘘", "埋屎", "跑酷", "打滚"].compactMap { k in c[k].map { "\(k) \($0) \(k.hasSuffix("了") ? "顿" : "次")" } }.joined(separator: "、") }
     static var line: String { let p = places; return p.isEmpty ? "今天还没溜出去过" : "今天逛过：" + p.prefix(6).joined(separator: "、") + (p.count > 6 ? " 等 \(p.count) 个软件" : "") }
 }

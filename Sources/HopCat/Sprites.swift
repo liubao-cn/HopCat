@@ -20,6 +20,12 @@ enum Sprites {
         let p = NSBezierPath(); p.move(to: NSPoint(x: 11, y: 3)); p.curve(to: NSPoint(x: 11, y: 13.5), controlPoint1: NSPoint(x: -3, y: 12), controlPoint2: NSPoint(x: 5, y: 20)); p.curve(to: NSPoint(x: 11, y: 3), controlPoint1: NSPoint(x: 17, y: 20), controlPoint2: NSPoint(x: 25, y: 12)); p.close()
         p.lineWidth = 3; p.lineJoinStyle = .round; NSColor.white.setStroke(); p.stroke(); NSColor(srgbRed: 1, green: 0.3, blue: 0.43, alpha: 1).setFill(); p.fill()
     }
+    private static func dot(_ r: CGFloat, _ c: NSColor, _ line: NSColor) -> CGImage? { make(r * 2 + 3, r * 2 + 3) { let p = NSBezierPath(ovalIn: NSRect(x: 1.5, y: 1.5, width: r * 2, height: r * 2)); c.setFill(); p.fill(); line.setStroke(); p.lineWidth = 1; p.stroke() } }
+    static let kibble = dot(2.2, NSColor(srgbRed: 0.72, green: 0.46, blue: 0.23, alpha: 1), NSColor(srgbRed: 0.45, green: 0.26, blue: 0.1, alpha: 1))
+    static let sand = dot(1.7, NSColor(srgbRed: 0.92, green: 0.85, blue: 0.7, alpha: 1), NSColor(srgbRed: 0.66, green: 0.53, blue: 0.32, alpha: 1))
+    static let tear = make(9, 12) { let p = NSBezierPath(); p.move(to: NSPoint(x: 4.5, y: 11)); p.curve(to: NSPoint(x: 4.5, y: 1.2), controlPoint1: NSPoint(x: 1.5, y: 6), controlPoint2: NSPoint(x: 0, y: 1.2)); p.curve(to: NSPoint(x: 4.5, y: 11), controlPoint1: NSPoint(x: 9, y: 1.2), controlPoint2: NSPoint(x: 7.5, y: 6)); p.close(); NSColor.white.setStroke(); p.lineWidth = 1.8; p.stroke(); NSColor(srgbRed: 0.36, green: 0.68, blue: 0.95, alpha: 1).setFill(); p.fill() }
+    /// 臭味：几道弯弯的线
+    static let whiff = make(18, 16) { for (w, c) in [(4.4, NSColor.white), (2, NSColor(srgbRed: 0.55, green: 0.6, blue: 0.2, alpha: 1))] { for x in [4.5, 9, 13.5] as [CGFloat] { let p = NSBezierPath(); p.move(to: NSPoint(x: x, y: 2)); p.curve(to: NSPoint(x: x, y: 14), controlPoint1: NSPoint(x: x + 4, y: 6), controlPoint2: NSPoint(x: x - 4, y: 10)); p.lineWidth = w; p.lineCapStyle = .round; c.setStroke(); p.stroke() } } }
     /// 爪印，半径约 15
     static let paw = make(36, 36) {
         let p = NSBezierPath(ovalIn: NSRect(x: 9.6, y: 6.3, width: 16.8, height: 13.8)); for (x, y) in [(-9.3, 3.0), (-3.6, 8.4), (3.6, 8.4), (9.3, 3.0)] { p.appendOval(in: NSRect(x: 18 + x - 2.9, y: 18 + y - 3.75, width: 5.8, height: 7.5)) }

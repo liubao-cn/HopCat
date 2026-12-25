@@ -1,6 +1,8 @@
 import CoreGraphics
 
-public enum Mode: String, Sendable { case hide, hop, perch, dash, skid, pat, report, dizzy, swing, roam }
+public enum Mode: String, Sendable { case hide, hop, perch, dash, skid, pat, report, dizzy, swing, roam, life }
+
+public enum Grain: Sendable { case kibble, sand }
 
 /// 一次性的小特效，由界面层画出来就不管了
 public enum Effect: Sendable {
@@ -12,6 +14,10 @@ public enum Effect: Sendable {
     case pawPrint(CGPoint, size: CGFloat, angle: CGFloat)
     /// 溜达时留下的小脚印，朝左或朝右
     case step(CGPoint, CGFloat)
+    /// 猫粮渣、猫砂；眼泪；臭味
+    case grain(CGPoint, CGVector, Grain)
+    case tear(CGPoint, CGVector)
+    case whiff(CGPoint)
 }
 
 /// 小猫的脑子：每帧看一眼鼠标和程序坞，决定跑、跳、报信还是歇着。
@@ -41,9 +47,16 @@ public final class Brain {
     public var pointer: CGPoint?
     /// 正在启动、还没打开的软件
     public var launching: Set<String> = []
-    /// 秋千挂在哪（状态栏里音乐图标的正下方）；没有就不荡
+    /// 秋千挂在哪（菜单栏上小猫头图标的正下方）；没有就不荡
     public var swingPivot: CGPoint?
+    /// 鼠标停在那个图标上：放歌时能把它叫下来
     public var pointerOnMusic = false
+    /// 图标的菜单正开着，别挡住
+    public var menuOpen = false
+    /// 到饭点了，还没吃
+    public var hungry = false { didSet { if hungry, !oldValue { hungryFor = 0; fussed = false } } }
+    /// 该上厕所了：嘘嘘还是拉臭臭
+    public var need: Act?
     /// 有全屏软件挡着时先别出来，等退出全屏再报信、再荡秋千
     public var holdOn = false
     /// 你停手够久、也没在开会看视频：现在可以溜出来。变成否的那一刻，它立刻躲好
@@ -71,7 +84,11 @@ public final class Brain {
     var pose = Pose.sit
     private(set) var eyes = Eyes.normal, gaze = CGPoint.zero, turnedAway = false, armInFront = false
     var tilt: CGFloat = 0, facing: CGFloat = 1, turn: CGFloat = 1, pitch: CGFloat = 0, speed: CGFloat = 0, fade: CGFloat = 1
-    private(set) var squash: CGFloat = 0, nod: CGFloat = 0, spin: CGFloat = 0
+    var spin: CGFloat = 0
+    private(set) var squash: CGFloat = 0, nod: CGFloat = 0
+    var life: Life?, mat: Mat?, wanted: Act?, errand: (act: Act, asked: Bool)?, deeds: [Deed] = [], cues: [Sound] = []
+    var hungryFor: CGFloat = 0, fussed = false, bliss: CGFloat = 0, linger: CGFloat = 0, pokes: [CGFloat] = []
+    var swingHold: CGFloat = 0, summoned = false, paused = false, said = "", saidLeft: CGFloat = 0
     var trip: Trip?, tours = 0, visits: [String] = [], shy: CGFloat = 0, stepSide = false, turnFrom: CGFloat = 1, cornerY: CGFloat = 0
     private(set) var time: CGFloat = 0
     var swingOut: CGFloat = 0, swingAngle: CGFloat = 0
@@ -83,7 +100,8 @@ public final class Brain {
     private var t: CGFloat = 0, idle: CGFloat = 0, left: CGFloat = 0, wait: CGFloat = 0
     var act: CGFloat = 0, gait: CGFloat = 0, squashV: CGFloat = 0, quiet: CGFloat = 0
     private var normal: CGFloat = 0, peak: CGFloat = 0, brake: CGFloat = 0
-    private var blink: CGFloat = 2, happy: CGFloat = 0, pet: CGFloat = 0, stroke: CGFloat = 0
+    private var blink: CGFloat = 2, stroke: CGFloat = 0
+    var happy: CGFloat = 0, pet: CGFloat = 0
     private var pointerAlong: CGFloat = 0, pointerV: CGFloat = 0, pointerSpeed: CGFloat = 0, pointerStill: CGFloat = 0, lastPointer: CGPoint?
     private var shakeDir: CGFloat = 0, shakeEdge: CGFloat = 0, turns: [CGFloat] = [], dizzySoon = false
     private var pendingPat: String?, dashTo: String?
@@ -124,6 +142,7 @@ public final class Brain {
     private func ownBubble(_ i: Int) -> CGRect { dock.bubble(i, width: max(40, measure(ownText) + 22), gap: 9) }
     /// 小猫自己的气泡：没有系统气泡可踩时拿来垫脚，也用来写报信内容
     public var bubble: (text: String, rect: CGRect, shown: CGFloat)? {
+        if mode == .swing { return remark }
         guard ownShown > 0.02, dock.icons.indices.contains(ownIndex) else { return nil }
         return (ownText, ownBubble(ownIndex), ownShown)
     }
@@ -151,7 +170,7 @@ public final class Brain {
     public func update(_ s: DockState) {
         let moved = s.side != dock.side || s.screen != dock.screen, changed = s.icons.map(\.id) != dock.icons.map(\.id)
         dock = s
-        if moved { along = (s.start + s.end) / 2; peek = 0; tilt = 0; pitch = 0; quiet = 0; facing = 1; turn = 1; ownOn = false; hovered = nil; trip = nil; feet = hiddenBody(0); setMode(.hide) }
+        if moved { along = (s.start + s.end) / 2; peek = 0; tilt = 0; pitch = 0; quiet = 0; facing = 1; turn = 1; ownOn = false; hovered = nil; trip = nil; tidy(); mat = nil; feet = hiddenBody(0); setMode(.hide) }
         guard changed else { return }
         current = index(currentID) ?? s.nearest(along) ?? 0
         if let i = index(ownID) { ownIndex = i } else { ownOn = false }
@@ -176,7 +195,7 @@ public final class Brain {
 
     public func playing(_ on: Bool) {
         guard on != headphones else { return }
-        headphones = on; if on { beatFrom = time; lastBeat = -1; swingLeft = 13; nodLeft = 20 }
+        headphones = on; if on { paused = false; beatFrom = time; lastBeat = -1; swingLeft = 13; nodLeft = 20 }
     }
     public func songChanged() { guard headphones else { return }; swingLeft = 9; swingKick = 0.5; nodLeft = 20 }
 
@@ -192,7 +211,7 @@ public final class Brain {
         happy = 1.3; feel(0.05); let h = head; for _ in 0..<3 { effects.append(.heart(CGPoint(x: h.x + random(-14, 14), y: h.y - 18 * scale))) }
     }
     private func pat() { pendingPat = nil; setMode(.pat) }
-    private func feel(_ m: CGFloat, _ e: CGFloat = 0) { mood = clamp(mood + m * breed.moody, -1, 1); energy = clamp(energy + e, 0, 1) }
+    func feel(_ m: CGFloat, _ e: CGFloat = 0) { mood = clamp(mood + m * breed.moody, -1, 1); energy = clamp(energy + e, 0, 1) }
 
     // MARK: 走一帧
     public func step(_ dt: CGFloat) {
@@ -200,7 +219,7 @@ public final class Brain {
         let n = max(1, Int((dt / 0.0084).rounded(.up))); for _ in 0..<n { tick(dt / CGFloat(n)) }
     }
     private func tick(_ dt: CGFloat) {
-        time += dt; readPointer(dt); mind(dt); think(dt); animate(dt)
+        time += dt; readPointer(dt); mind(dt); think(dt); tend(dt); animate(dt)
         ownShown = clamp(ownShown + (ownOn && hovered != ownIndex ? dt : -dt) / 0.1, 0, 1)
     }
     /// 画面静止时可以停掉刷新，`napTime` 秒后再叫醒
@@ -211,7 +230,7 @@ public final class Brain {
     private var snoring: Bool { asleep && quiet < 60 && (dock.visible || napping) }
     /// 停掉刷新期间过去的时间，一次补上
     public func rest(_ seconds: CGFloat) {
-        time += seconds; mind(seconds); quiet += headphones ? 0 : seconds; blink -= seconds; act += seconds; nodLeft -= seconds; snore()
+        time += seconds; mind(seconds); quiet += headphones ? 0 : seconds; blink -= seconds; act += seconds; nodLeft -= seconds; if hungry { hungryFor += seconds }; swingHold = max(0, swingHold - seconds); shy = max(0, shy - seconds); snore()
     }
 
     private func mind(_ dt: CGFloat) {
@@ -224,7 +243,8 @@ public final class Brain {
         let was = hovered; var now: Int?
         if let p = pointer, dock.visible, !dock.icons.isEmpty {
             let n = dock.normal(p), a = dock.along(p), deep = max(dock.edge, was.map { icon($0).outer } ?? 0)
-            if n >= -2, n <= deep, a >= dock.start - 8, a <= dock.end + 8 {
+            let petting = mode == .hide && pet > 0.15 && n > dock.edge - 14 && hypot(p.x - head.x, p.y - head.y) < 40 * scale + 10   // 正摸着它，手蹭进来一点不算
+            if n >= -2, n <= deep, a >= dock.start - 8, a <= dock.end + 8, !petting {
                 let c = clamp(a, dock.start + 1, max(dock.start + 1, dock.end - 1))
                 pointerV = lerp(pointerV, was == nil ? 0 : (c - pointerAlong) / dt, ease(dt, 0.04)); pointerAlong = c; now = dock.nearest(c)
             }
@@ -256,7 +276,7 @@ extension Brain {
         hopping = h; setMode(.hop)
     }
 
-    private func hop(to j: Int, atLeast: CGFloat = 0, clip: Bool = false) {
+    func hop(to j: Int, atLeast: CGFloat = 0, clip: Bool = false) {
         let gap = abs(icon(j).along - along) / dock.cell, v = abs(pointerV) / dock.cell, id = icon(j).id
         let T = clamp(0.25 - v * 0.012, 0.115, 0.25) * (1 + 0.1 * max(0, gap - 1)) * temper.time * (breed.id == "tabby" ? 0.9 : breed.id == "blue" ? 1.14 : 1) * lerp(0.8, 1, lag)
         energy = clamp(energy - 0.006 * drain, 0, 1)
@@ -272,13 +292,13 @@ extension Brain {
         dashTo = target; setMode(.dash)
     }
 
-    private func goHide() {
-        ownOn = false; along = clamp(dock.along(feet) + (side.sideways ? -30 * scale : 0), innerStart, innerEnd)
+    func goHide() {
+        ownOn = false; errand = nil; along = clamp(dock.along(feet) + (side.sideways ? -30 * scale : 0), innerStart, innerEnd)
         jump(0.24, height: 0.8, clip: true, keepAlong: true, to: { [unowned self] in hiddenBody() }, end: { [unowned self] in setMode(.hide); peek = 1; quiet = 0; nodLeft = 20 })
     }
 
     /// 从程序坞后面钻出来，朝 `target` 跑
-    private func comeOut(toward target: String) {
+    func comeOut(toward target: String) {
         let a = index(target).map { icon($0).along } ?? along, next = along + (a < along ? -1 : 1) * dock.cell * 0.7
         feet = hiddenBody(peek); tilt = 0; peek = 1; quiet = 0
         jump(0.17, clip: true, to: { [unowned self] in dock.point(next, dock.contour(next)) }, end: { [unowned self] in dash(target) })
@@ -286,9 +306,10 @@ extension Brain {
 
     /// 到了要报信的图标旁边，跳上自己的气泡
     private func arrive(_ id: String) {
+        if let e = errand { errand = nil; return settle(e.act, asked: e.asked) }
         guard let j = index(id) else { queue.removeAll { $0 == id }; return goHide() }
         ownText = reportText(j); own(j); current = j
-        jump(0.22, to: { [unowned self] in perch(current) }, end: { [unowned self] in setMode(.report); squashV += 6 })
+        jump(0.22, to: { [unowned self] in perch(current) }, end: { [unowned self] in setMode(.report); squashV += 6; cue(.hi, false) })
     }
     private func own(_ j: Int) { ownIndex = j; ownID = icon(j).id; ownOn = true }
     /// 站到某个图标旁边，脚下的气泡写着它的名字
@@ -309,7 +330,10 @@ extension Brain {
         if !reducedMotion, gap > 4.4 || (v > 9 && gap > 1.4) { dash(nil) } else { hop(to: j) }
     }
 
-    var wantSwing: Bool { swingsOn && headphones && swingPivot != nil && (swingLeft > 0 || pointerOnMusic) && !hovering && !holdOn && queue.isEmpty }
+    var wantSwing: Bool {
+        guard swingsOn, swingPivot != nil, wanted == nil, !menuOpen, !hovering, !holdOn, queue.isEmpty else { return false }
+        return swingHold > 0 || (headphones || paused) && (swingLeft > 0 || pointerOnMusic)
+    }
     /// 鼠标离躲着的小猫够不够近，近了它会抬头看你
     private var near: Bool { guard let p = pointer else { return false }; let n = dock.normal(p); return n > 0 && n < dock.edge + 150 && abs(dock.along(p) - along) < 260 }
 
@@ -323,20 +347,24 @@ extension Brain {
                 else if t < 0.03 + 0.03 * tm.react * lag { return }
                 feet = hiddenBody(peek); tilt = 0; peek = 1; quiet = 0; return hop(to: j, atLeast: 0.2, clip: true)
             }
+            if let w = wanted { wanted = nil; return begin(w, asked: true) }   // 你点名要看的
             if !holdOn, let id = queue.first { if index(id) == nil { queue.removeFirst() } else if reducedMotion { arrive(id) } else { ownOn = false; comeOut(toward: id) }; return }
             if wantSwing { peek = max(0, peek - dt / 0.12); if peek == 0 { setMode(.swing); swingOut = 0; swingSize = 0 }; return }
+            if mayRoam, let a = urge { return begin(a) }   // 没人的时候才办的事
             if wantTrip { return sneakOut(dt) }
-            trip = nil; if shy > 0 { shy -= dt; return }   // 刚躲回来，先别急着探头
-            quiet = near || headphones || happy > 0 ? 0 : quiet + dt * (temperID == .lazy ? 2.2 : temperID == .cling ? 0.5 : 1)
+            trip = nil; if shy > 0 { shy -= dt; peek = max(0, peek - dt / 0.1); return }   // 刚躲回来，先别急着探头
+            if purring { bliss += dt; if bliss > 2.6, !hungry { return begin(.roll, asked: true) } }   // 摸舒服了
+            quiet = near || headphones || happy > 0 || hungry ? 0 : quiet + dt * (temperID == .lazy ? 2.2 : temperID == .cling ? 0.5 : 1)
             let h = head, close = pointer.map { hypot($0.x - h.x, $0.y - h.y) < 62 } ?? false   // 凑近想摸它时，多探出来一点
-            peekWant = !dock.visible ? 0 : close ? 1.42 : near || temperID == .cling ? 1.1 : temperID == .sulk ? 0.85 : 1
+            peekWant = !dock.visible ? 0 : hungry ? 1.5 : close ? 1.42 : near || temperID == .cling ? 1.1 : temperID == .sulk ? 0.85 : 1
             peek += (peekWant - peek) * ease(dt, 0.12); if abs(peekWant - peek) < 0.004 { peek = peekWant }
             act += dt; snore()
 
         case .roam: roam(dt)
+        case .life: live(dt)
 
         case .hop:
-            if trip?.onDock == true, !mayRoam, !hopping.keepAlong { return bolt() }
+            if trip?.onDock == true || life?.asked == false || errand?.asked == false, !mayRoam, !hopping.keepAlong { return bolt() }
             hopping.t += dt; let u = clamp(hopping.t / hopping.T, 0, 1), p = hopping.to(), arc = 4 * u * (1 - u)
             let q = CGPoint(x: lerp(hopping.from.x, p.x, u) + hopping.out * arc, y: lerp(hopping.from.y, p.y, u) - hopping.up * arc), v = CGVector(dx: (q.x - feet.x) / dt, dy: (q.y - feet.y) / dt)
             feet = q; tilt = hopping.tilt * max(0, 1 - u * 3); spin = hopping.flip ? -tau * u * u * (3 - 2 * u) : 0
@@ -354,6 +382,7 @@ extension Brain {
             if launching.contains(currentID) { act += dt; if act > 0.3 { jump(0.3, height: 1.5, to: { [unowned self] in perch(current) }, end: { [unowned self] in setMode(.perch); squashV += 4 }) } }
 
         case .dash:
+            if errand?.asked == false, !mayRoam { return bolt() }
             let follow = dashTo == nil, goal = dashTo.flatMap { index($0) }
             if !follow, goal == nil { queue.removeAll { $0 == dashTo }; return goHide() }
             let target = follow ? clamp(pointerAlong, icon(0).along, icon(dock.icons.count - 1).along) : icon(goal!).along
@@ -366,7 +395,7 @@ extension Brain {
             gait += dt * clamp(abs(speed) / (size * 1.7), 2.4, 10.5); energy = clamp(energy - dt * 0.09 * drain, 0, 1)
             if abs(speed) > 700, random() < dt * 40 { dust() }
             let gap = abs(target - along) / c, v = abs(pointerV) / c, mine = abs(speed) / c
-            if !follow { if hovering { dashTo = nil } else if gap < 0.55 { arrive(dashTo!) }; return }
+            if !follow { if hovering { dashTo = nil; errand = nil } else if gap < 0.55 { arrive(dashTo!) }; return }
             if dizzySoon { goDizzy() }
             else if !hovering { if mine < 9 || gap < 0.5 { goHide() } }
             else if fast, v < 5, mine > 11, (target - along) * way < c * 0.8 {
@@ -441,6 +470,7 @@ extension Brain {
             if lowRoof { to = .loaf; arm = false; if idle < 8.5 { look = .normal } }
             if hovering, hovered != current { to = .crouch; slow = 0.03; arm = false; look = .normal }
         case .roam: roamPose(&to, &look, &slow, &lx, &ly, &arm)
+        case .life: lifePose(&to, &look, &slow, &lx, &ly, &arm)
         case .hide, .swing: break
         }
         if dizzySoon { look = .dizzy }
@@ -450,7 +480,7 @@ extension Brain {
         turnedAway = id == .sulk && settled && mode != .swing && look != .happy && pet < 0.1
 
         /* 看向鼠标。躲着的时候只有鼠标靠近才看，免得你在别处动鼠标它也一直刷新 */
-        let h = head, d = pointer.map { hypot($0.x - h.x, $0.y - h.y) } ?? 9999, sees = d < 700 && (still ? near : mode != .roam), f = still ? peekFacing : facing
+        let h = head, d = pointer.map { hypot($0.x - h.x, $0.y - h.y) } ?? 9999, sees = d < 700 && (still ? near : mode != .roam && mode != .life), f = still ? peekFacing : facing
         let gx = sees ? clamp((pointer!.x - h.x) / 130, -1, 1) * f : 0, gy = sees ? clamp((pointer!.y - h.y) / 130, -1, 1) : 0, e = ease(dt, 0.09)
         gaze.x += (gx - gaze.x) * e; gaze.y += (gy - gaze.y) * e
         if settled, !arm, hovered == current || mode != .perch { lx = 0.12 + gaze.x * 0.55; ly = gaze.y * 0.7 }
@@ -472,15 +502,16 @@ extension Brain {
         eyes = look; armInFront = arm; turn += (facing - turn) * ease(dt, mode == .dash ? 0.02 : 0.035)
         var left = dt; while left > 0 { let q = min(1.0 / 240, left); squashV += (-760 * squash - 30 * squashV) * q; squash += squashV * q; left -= q }; squash = clamp(squash, -0.22, 0.3)
         petting(dt, h, d)
-        let calm = queue.isEmpty || holdOn, awake = trip == nil && !wantTrip && shy <= 0 && peek == peekWant && (!near || pointerStill > 1.2)
+        let calm = (queue.isEmpty || holdOn) && wanted == nil && mat == nil, awake = trip == nil && !wantTrip && shy <= 0 && peek == peekWant && (!near || pointerStill > 1.2)
         canRest = (napping && free || still && awake) && !hovering && calm && !wantSwing && !nodding && moving < 0.004 && blink > 0 && happy == 0 && pet == 0 && ownShown == 0
     }
 
     private func petting(_ dt: CGFloat, _ h: CGPoint, _ d: CGFloat) {
         pet = max(0, pet - dt * 0.55)
-        guard d < 34 * scale + 4, 14...900 ~= pointerSpeed, [.hide, .perch, .report].contains(mode) else { return }
+        let rolling = mode == .life && life?.act == .roll, c = rolling ? petSpot : h, far = rolling ? pointer.map { hypot($0.x - c.x, $0.y - c.y) } ?? 9999 : d
+        guard far < (rolling ? 48 : 34) * scale + 4, 14...900 ~= pointerSpeed, rolling || [.hide, .perch, .report].contains(mode), shy <= 0 else { return }
         pet = min(1, pet + dt * 1.7); stroke += pointerSpeed * dt; guard pet > 0.22 else { return }
         happy = 0.7; quiet = 0
-        if stroke > 55 { stroke = 0; feel(0.085); effects.append(.heart(CGPoint(x: h.x + random(-12, 12), y: h.y - 22 * scale))) }
+        if stroke > 55 { stroke = 0; feel(0.085); effects.append(.heart(CGPoint(x: c.x + random(-12, 12), y: c.y - 22 * scale))) }
     }
 }

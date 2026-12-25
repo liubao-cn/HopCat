@@ -19,6 +19,11 @@ final class Prefs: ObservableObject {
     @Published var swings: Bool { didSet { keep("swings", swings) } }
     /// 你停手几分钟后它可以溜出来；0 表示不出来
     @Published var roamAfter: Double { didSet { keep("roamAfter", roamAfter) } }
+    /// 什么时候出声，多大声
+    @Published var voice: String { didSet { keep("voice", voice) } }
+    @Published var volume: Double { didSet { keep("volume", volume) } }
+    /// 按点吃饭、上厕所
+    @Published var daily: Bool { didSet { keep("daily", daily) } }
     /// 每天自己看一次有没有新版
     @Published var checks: Bool { didSet { keep("checks", checks) } }
     /// 只在这次运行里躲着，重启后会出来
@@ -26,8 +31,8 @@ final class Prefs: ObservableObject {
     var welcomed: Bool { get { store.bool(forKey: "welcomed") } set { store.set(newValue, forKey: "welcomed") } }
 
     private init() {
-        store.register(defaults: ["breed": "orange", "temper": "", "size": 46.0, "lag": 1.0, "bounce": 1.0, "reports": true, "swings": true, "roamAfter": 2.0, "checks": true])
-        breed = store.string(forKey: "breed") ?? "orange"; temper = store.string(forKey: "temper") ?? ""; size = store.double(forKey: "size"); lag = store.double(forKey: "lag"); bounce = store.double(forKey: "bounce"); reports = store.bool(forKey: "reports"); swings = store.bool(forKey: "swings"); roamAfter = store.double(forKey: "roamAfter"); checks = store.bool(forKey: "checks")
+        store.register(defaults: ["breed": "orange", "temper": "", "size": 46.0, "lag": 1.0, "bounce": 1.0, "reports": true, "swings": true, "roamAfter": 2.0, "checks": true, "voice": "touched", "volume": 0.45, "daily": true])
+        breed = store.string(forKey: "breed") ?? "orange"; temper = store.string(forKey: "temper") ?? ""; size = store.double(forKey: "size"); lag = store.double(forKey: "lag"); bounce = store.double(forKey: "bounce"); reports = store.bool(forKey: "reports"); swings = store.bool(forKey: "swings"); roamAfter = store.double(forKey: "roamAfter"); checks = store.bool(forKey: "checks"); voice = store.string(forKey: "voice") ?? "touched"; volume = store.double(forKey: "volume"); daily = store.bool(forKey: "daily")
     }
     func apply(to b: Brain) {
         b.breed = .named(breed); b.temperLock = TemperID(rawValue: temper); b.size = min(max(size, 30), 90); b.lag = min(max(lag, 0.3), 2.5); b.bounce = min(max(bounce, 0.4), 2); b.reportsOn = reports; b.swingsOn = swings; b.roamsOn = roamAfter > 0

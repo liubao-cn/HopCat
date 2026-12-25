@@ -23,7 +23,7 @@ extension Brain {
     var inCorner: Bool { if case .corner = trip?.step, mode == .roam { return true }; return false }
     private var leaping: Bool { if case .leap = trip?.step { return true }; return false }
     /// 离开了程序坞，在窗口边上或屏幕另一边
-    public var outside: Bool { mode == .roam && trip?.onDock != true }
+    public var outside: Bool { mode == .roam && trip?.onDock != true || racing }
     var browsing: Bool { if case .browse = trip?.step, mode == .roam { return true }; return false }
     var reaching: Bool { if case .look(.reach) = trip?.step, mode == .roam { return true }; return false }
     var settledOnLedge: Bool { switch trip?.step { case .walk, .look, .nap: mode == .roam; default: false } }
@@ -32,8 +32,10 @@ extension Brain {
     public func takeVisits() -> [String] { defer { visits.removeAll() }; return visits }
 
     /// 这会儿能不能待在外面
-    var mayRoam: Bool { roamsOn && free && !holdOn && !hovering && queue.isEmpty && !wantSwing }
-    var wantTrip: Bool { mayRoam && (trip != nil || (!reducedMotion && dock.visible && tours < 2 && (!ledges.isEmpty || dock.icons.count > 3))) }
+    var mayRoam: Bool { roamsOn && free && !holdOn && !hovering && queue.isEmpty && !wantSwing && wanted == nil }
+    /// 逛到一半饿了、想上厕所了：先回家办正事
+    var called: Bool { hungry || urge != nil }
+    var wantTrip: Bool { mayRoam && !called && (trip != nil || (!reducedMotion && dock.visible && tours < 2 && (!ledges.isEmpty || dock.icons.count > 3))) }
     private var strollSpeed: CGFloat { 52 * size / 46 * (temperID == .lazy ? 0.7 : temperID == .hyper ? 1.4 : 1) }
     /// 完全藏到窗口后面时，脚要往下（或往菜单栏里）挪多少
     private func depth(_ l: Ledge) -> CGFloat { l.inside ? -(l.y - dock.menuBar + 6) : 106 * scale }
@@ -69,7 +71,7 @@ extension Brain {
         jump(0.28, height: 0.7, clip: fromHiding, to: { [unowned self] in dock.point(next, dock.contour(next)) }, end: { [unowned self] in setMode(.roam); go(.wall(id)) })
     }
     private func browse(_ dt: CGFloat) {
-        guard mayRoam else { return bolt() }
+        guard mayRoam, !called else { return bolt() }
         trip!.t += dt
         switch trip!.step {
         case .wall(let id):
@@ -90,7 +92,7 @@ extension Brain {
     }
     /// 在程序坞上被你撞见：一头扎回去
     func bolt() {
-        dropBubble(); along = clamp(along, innerStart, innerEnd); trip?.onDock = false
+        dropBubble(); tidy(); along = clamp(along, innerStart, innerEnd); trip?.onDock = false
         jump(0.18, height: 0.5, clip: true, keepAlong: true, to: { [unowned self] in hiddenBody(0) }, end: { [unowned self] in goHome() })
     }
 
@@ -128,7 +130,7 @@ extension Brain {
         } else if !trip!.cornered { trip!.cornered = true; go(.duck) } else { stroll() }   // 只有这一个窗口：去屏幕另一边探个头再回来
     }
 
-    private func goHome() { setMode(.hide); trip = nil; fade = 1; peek = 0; shy = 1.4; quiet = 0; tilt = 0; pitch = 0; nodLeft = 20 }
+    func goHome() { tidy(); setMode(.hide); trip = nil; fade = 1; peek = 0; shy = 1.4; quiet = 0; tilt = 0; pitch = 0; nodLeft = 20 }
 
     func roam(_ dt: CGFloat) {
         if trip?.onDock == true { return browse(dt) }
@@ -137,7 +139,7 @@ extension Brain {
         /* 脚下的窗口挪了一点就跟着，关了就消失 */
         if let now = ledges.first(where: { $0.id == l.id && feet.x >= $0.from - 30 && feet.x <= $0.to + 30 }) { if now != l { let d = now.y - l.y; l = now; trip!.ledge = now; if abs(d) < 60 { feet.y += d } else { trip!.vanish = true } } }
         else if !inCorner, !leaping { trip!.vanish = true }
-        if !mayRoam, !trip!.fleeing { trip!.fleeing = true; trip!.next = nil; switch trip!.step { case .walk, .look, .nap: squashV -= 5; go(.duck); trip!.t = -0.09; case .duck: break; case .corner: trip!.t = max(trip!.t, 3); default: trip!.vanish = true } }
+        if !mayRoam || called, !trip!.fleeing { trip!.fleeing = true; trip!.next = nil; switch trip!.step { case .walk, .look, .nap: squashV -= 5; go(.duck); trip!.t = -0.09; case .duck: break; case .corner: trip!.t = max(trip!.t, 3); default: trip!.vanish = true } }
         if trip!.vanish { fade -= dt / 0.14; if fade <= 0 { goHome() }; return }
         let t = trip!.t
         switch trip!.step {

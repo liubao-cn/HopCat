@@ -32,3 +32,40 @@ import Testing
         }
     }
 }
+
+extension Sheets {
+    /// 吃喝拉撒和撒欢，一件事一张
+    @Test func living() {
+        let wins = [WindowBox(id: 1, app: "备忘录", frame: CGRect(x: 300, y: 250, width: 500, height: 300)), WindowBox(id: 2, app: "微信", frame: CGRect(x: 1000, y: 420, width: 600, height: 400))], area = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        for (side, breed) in [(Side.left, "blue"), (.bottom, "orange")] {
+            for act in Act.allCases {
+                let r = Rig(side), b = r.brain; b.breed = .named(breed); b.temperLock = .calm; b.size = 60; b.ledges = Ledges.find(wins, screen: area, menuBar: 30, keepOut: .zero); r.pointer = CGPoint(x: 900, y: 600); if act == .eat { b.hungry = true }; r.run(2); b.perform(act)
+                SheetKit.film(r, "life-\(act.rawValue)-\(side)", frames: act == .race ? 780 : act == .roll ? 760 : 1080, every: act == .race ? 13 : 24, cols: act == .race ? 15 : 12, cell: 140, windows: wins) { _ in }
+            }
+        }
+        let r = Rig(.left), b = r.brain; b.size = 60; b.swingPivot = CGPoint(x: 1050, y: 30); b.playing(true); SheetKit.film(r, "life-swing", frames: 300, every: 25, cols: 12, cell: 200) { t in if t > 1.5, t < 1.51 { b.remote("音量 45%") } }
+    }
+}
+
+extension Sheets {
+    /// 饿了叼着碗探头，三个方位，不同花色
+    @Test func hungry() {
+        for (side, ids) in [(Side.left, ["blue", "black", "ragdoll"]), (.bottom, ["orange", "siamese", "cow"]), (.right, ["tabby", "calico", "blue"])] {
+            let r = Rig(side), b = r.brain; b.size = 60; b.temperLock = .calm; r.pointer = CGPoint(x: 900, y: 500); b.hungry = true; r.run(2); var n = 0
+            SheetKit.film(r, "hungry-\(side)", frames: 360, every: 120, cols: 3, cell: 170) { _ in b.breed = .named(ids[min(n / 120, 2)]); n += 1 }
+        }
+    }
+}
+
+extension Sheets {
+    /// README 里的「它的一天」
+    @Test func moments() {
+        let picks: [(Act, String, (Brain) -> Bool)] = [(.eat, "orange", { ($0.life?.t ?? 0) > 2.2 }), (.tantrum, "calico", { ($0.life?.t ?? 0) > 2.06 }), (.poop, "blue", { ($0.life?.t ?? 0) > 3.7 && $0.life?.act == .poop }), (.poop, "blue", { ($0.mat?.sand ?? 0) > 0.55 }), (.race, "cow", { $0.leg?.wall == .bottom && $0.grounded && ($0.life?.u ?? 0) > 0.4 }), (.roll, "ragdoll", { ($0.life?.t ?? 0) > 1.3 })]
+        SheetKit.save(SheetKit.canvas(picks.count * 172 + 20, 120, 2, clear: true) { g in
+            for (i, p) in picks.enumerated() {
+                let r = Rig(.left), b = r.brain; b.breed = .named(p.1); b.size = 88; b.temperLock = .calm; b.ledges = Ledges.find([WindowBox(id: 1, app: "甲", frame: CGRect(x: 300, y: 250, width: 900, height: 300))], screen: r.sim.screen, menuBar: 30, keepOut: .zero); r.pointer = CGPoint(x: 900, y: 700); r.run(1); b.perform(p.0); var n = 0; while !p.2(b), n < 3000 { r.tick(); n += 1 }
+                let c = b.mat.map { CGPoint(x: $0.at.x, y: $0.at.y) } ?? b.feet; g.saveGState(); g.translateBy(x: CGFloat(i) * 172 + 82 + (p.0 == .race ? 26 : 0) - c.x, y: 100 - c.y); Scene.draw(g, b); g.restoreGState()
+            }
+        }, "life")
+    }
+}

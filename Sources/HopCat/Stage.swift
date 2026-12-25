@@ -5,7 +5,7 @@ import IOSurface
 /// 小猫自己的气泡：报信的内容写在上面，它站在上面
 private final class BubbleView: NSView {
     static let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-    var text = "", side = Side.bottom
+    var text = "", side: Side? = .bottom   // 小尖角朝哪边，空就是没有
     override var isFlipped: Bool { true }
     override func draw(_ dirty: NSRect) {
         let r = bounds.insetBy(dx: 10, dy: 10), p = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
@@ -13,6 +13,7 @@ private final class BubbleView: NSView {
         case .bottom: p.move(to: NSPoint(x: r.midX - 6, y: r.maxY)); p.line(to: NSPoint(x: r.midX, y: r.maxY + 6)); p.line(to: NSPoint(x: r.midX + 6, y: r.maxY))
         case .left: p.move(to: NSPoint(x: r.minX, y: r.midY - 6)); p.line(to: NSPoint(x: r.minX - 6, y: r.midY)); p.line(to: NSPoint(x: r.minX, y: r.midY + 6))
         case .right: p.move(to: NSPoint(x: r.maxX, y: r.midY - 6)); p.line(to: NSPoint(x: r.maxX + 6, y: r.midY)); p.line(to: NSPoint(x: r.maxX, y: r.midY + 6))
+        case nil: break
         }
         NSGraphicsContext.saveGraphicsState(); let s = NSShadow(); s.shadowColor = NSColor.black.withAlphaComponent(0.28); s.shadowBlurRadius = 7; s.shadowOffset = NSSize(width: 0, height: -2); s.set()
         NSColor(srgbRed: 1, green: 0.945, blue: 0.84, alpha: 1).setFill(); p.fill(); NSGraphicsContext.restoreGraphicsState()
@@ -67,11 +68,14 @@ final class Stage {
         turn = (turn + 1) % sheets.count; let sheet = sheets[turn]
         sheet.draw { g in g.clear(CGRect(x: 0, y: 0, width: side, height: side)); g.saveGState(); g.translateBy(x: -origin.x, y: -origin.y); Scene.draw(g, b); g.restoreGState() }
         cat.contents = sheet.surface; cat.position = local(CGPoint(x: origin.x, y: origin.y + side))
-        guard let q = b.bubble, b.mode != .swing else { bubble.isHidden = true; return }
-        let r = q.rect.insetBy(dx: -10, dy: -10), low = local(CGPoint(x: r.minX, y: r.maxY)), f = NSRect(x: low.x.rounded(), y: low.y.rounded(), width: r.width.rounded(), height: r.height)
-        if bubble.isHidden || bubble.text != q.text || bubble.side != b.dock.side || bubble.frame.size != f.size { bubble.text = q.text; bubble.side = b.dock.side; bubble.needsDisplay = true }
+        guard let q = b.bubble else { bubble.isHidden = true; return }
+        let tail = b.mode == .swing ? nil : b.dock.side, r = q.rect.insetBy(dx: -10, dy: -10), low = local(CGPoint(x: r.minX, y: r.maxY)), f = NSRect(x: low.x.rounded(), y: low.y.rounded(), width: r.width.rounded(), height: r.height)
+        if bubble.isHidden || bubble.text != q.text || bubble.side != tail || bubble.frame.size != f.size { bubble.text = q.text; bubble.side = tail; bubble.needsDisplay = true }
         bubble.isHidden = false; bubble.frame = f; bubble.alphaValue = q.shown
     }
+
+    /// 小猫换到别的层去了，把这层上最后一帧擦掉，不然会留一小条在原地
+    func wipe() { CATransaction.begin(); CATransaction.setDisableActions(true); cat.contents = nil; bubble.isHidden = true; CATransaction.commit() }
 
     // MARK: 小特效：放出去就不用管，由系统自己播完
     func play(_ e: Effect, night: Bool) {
@@ -84,6 +88,9 @@ final class Stage {
         case .alert(let p): art = Sprites.alert; at = p; life = 1.5
         case .pawPrint(let p, let size, let angle): art = Sprites.paw; at = p; life = 1; grow = (size / 12, size / 15); spin = -angle
         case .step(let p, let way): art = Sprites.paw; at = p; life = 3.4; grow = (0.24, 0.24); spin = way > 0 ? -.pi / 2 : .pi / 2; strong = 0.55
+        case .grain(let p, let v, let kind): art = kind == .kibble ? Sprites.kibble : Sprites.sand; at = p; move = CGVector(dx: v.dx * 0.32, dy: v.dy * 0.32); life = 0.34
+        case .tear(let p, let v): art = Sprites.tear; at = p; move = CGVector(dx: v.dx * 0.5, dy: v.dy * 0.5); life = 0.5
+        case .whiff(let p): art = Sprites.whiff; at = p; move = CGVector(dx: 0, dy: -20); life = 1.3; grow = (0.8, 1.2); strong = 0.8
         }
         guard let art, let host = root.layer else { return }
         let l = CALayer(); l.contents = art; l.contentsScale = Sprites.scale; l.bounds = CGRect(x: 0, y: 0, width: CGFloat(art.width) / Sprites.scale, height: CGFloat(art.height) / Sprites.scale); l.zPosition = 10; l.opacity = 0; l.setAffineTransform(CGAffineTransform(rotationAngle: spin))
