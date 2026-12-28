@@ -35,13 +35,30 @@ private final class Sheet {
     func draw(_ paint: (CGContext) -> Void) { surface.lock(options: [], seed: nil); paint(g); g.flush(); surface.unlock(options: [], seed: nil) }
 }
 
+/// 一张跟着跑的小画布：三张图轮着用，比让视图重画省好几倍
+private final class Board {
+    let layer = CALayer()
+    private let half: CGFloat = 130
+    private var sheets: [Sheet] = [], sharp: CGFloat = 0, turn = 0
+    init(z: CGFloat) { layer.zPosition = z; layer.anchorPoint = .zero; layer.bounds.size = CGSize(width: half * 2, height: half * 2) }
+    func paint(_ c: CGPoint, sharp s: CGFloat, place: (CGPoint) -> CGPoint, _ draw: (CGContext) -> Void) {
+        let origin = CGPoint(x: (c.x - half).rounded(), y: (c.y - half).rounded()), side = half * 2
+        if sheets.isEmpty || sharp != s { sharp = s; layer.contentsScale = s; sheets = (0..<3).compactMap { _ in Sheet(side: side, scale: s) } }
+        guard !sheets.isEmpty else { return }
+        turn = (turn + 1) % sheets.count; let sheet = sheets[turn]
+        sheet.draw { g in g.clear(CGRect(x: 0, y: 0, width: side, height: side)); g.saveGState(); g.translateBy(x: -origin.x, y: -origin.y); draw(g); g.restoreGState() }
+        layer.contents = sheet.surface; layer.position = place(CGPoint(x: origin.x, y: origin.y + side))
+    }
+    func wipe() { if layer.contents != nil { layer.contents = nil } }
+}
+
 /// 系统默认会把窗口往下推、不让它碰菜单栏，这里不要它推
 private final class FreePanel: NSPanel { override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r } }
 
 /// 盖在程序坞上面的一层透明窗口。鼠标点击会直接穿过去。
 final class Stage {
-    private let panel: NSPanel, cat = CALayer(), bubble = BubbleView(), root = NSView(), half: CGFloat = 130
-    private var area = CGRect.zero, sheets: [Sheet] = [], sharp: CGFloat = 0, turn = 0
+    private let panel: NSPanel, cat = Board(z: 5), side = Board(z: 6), bubble = BubbleView(), root = NSView()
+    private var area = CGRect.zero
 
     init() {
         panel = FreePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -49,7 +66,7 @@ final class Stage {
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1); panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         root.wantsLayer = true; panel.contentView = root
         bubble.wantsLayer = true; bubble.layerContentsRedrawPolicy = .onSetNeedsDisplay; bubble.isHidden = true; root.addSubview(bubble)
-        cat.zPosition = 5; cat.anchorPoint = .zero; cat.bounds.size = CGSize(width: half * 2, height: half * 2); root.layer?.addSublayer(cat)
+        root.layer?.addSublayer(cat.layer); root.layer?.addSublayer(side.layer)
     }
     var view: NSView { root }
     var isShown: Bool { panel.isVisible }
@@ -61,21 +78,16 @@ final class Stage {
 
     func paint(_ b: Brain) {
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
-        let c = Scene.center(b), origin = CGPoint(x: (c.x - half).rounded(), y: (c.y - half).rounded()), side = half * 2
-        /* 直接画进显存共享的小图，三张轮着用。比让视图重画省好几倍 */
-        if sheets.isEmpty || sharp != panel.backingScaleFactor { sharp = panel.backingScaleFactor; cat.contentsScale = sharp; sheets = (0..<3).compactMap { _ in Sheet(side: side, scale: sharp) } }
-        guard !sheets.isEmpty else { return }
-        turn = (turn + 1) % sheets.count; let sheet = sheets[turn]
-        sheet.draw { g in g.clear(CGRect(x: 0, y: 0, width: side, height: side)); g.saveGState(); g.translateBy(x: -origin.x, y: -origin.y); Scene.draw(g, b); g.restoreGState() }
-        cat.contents = sheet.surface; cat.position = local(CGPoint(x: origin.x, y: origin.y + side))
+        let sharp = panel.backingScaleFactor; cat.paint(Scene.center(b), sharp: sharp, place: local) { Scene.draw($0, b) }
+        if let c = Scene.sideCenter(b) { side.paint(c, sharp: sharp, place: local) { Scene.drawSide($0, b) } } else { side.wipe() }   // 换猫时的另一只、逗猫棒
         guard let q = b.bubble else { bubble.isHidden = true; return }
-        let tail = b.mode == .swing ? nil : b.dock.side, r = q.rect.insetBy(dx: -10, dy: -10), low = local(CGPoint(x: r.minX, y: r.maxY)), f = NSRect(x: low.x.rounded(), y: low.y.rounded(), width: r.width.rounded(), height: r.height)
+        let tail = b.bubbleTail, r = q.rect.insetBy(dx: -10, dy: -10), low = local(CGPoint(x: r.minX, y: r.maxY)), f = NSRect(x: low.x.rounded(), y: low.y.rounded(), width: r.width.rounded(), height: r.height)
         if bubble.isHidden || bubble.text != q.text || bubble.side != tail || bubble.frame.size != f.size { bubble.text = q.text; bubble.side = tail; bubble.needsDisplay = true }
         bubble.isHidden = false; bubble.frame = f; bubble.alphaValue = q.shown
     }
 
     /// 小猫换到别的层去了，把这层上最后一帧擦掉，不然会留一小条在原地
-    func wipe() { CATransaction.begin(); CATransaction.setDisableActions(true); cat.contents = nil; bubble.isHidden = true; CATransaction.commit() }
+    func wipe() { CATransaction.begin(); CATransaction.setDisableActions(true); cat.wipe(); side.wipe(); bubble.isHidden = true; CATransaction.commit() }
 
     // MARK: 小特效：放出去就不用管，由系统自己播完
     func play(_ e: Effect, night: Bool) {
@@ -91,6 +103,8 @@ final class Stage {
         case .grain(let p, let v, let kind): art = kind == .kibble ? Sprites.kibble : Sprites.sand; at = p; move = CGVector(dx: v.dx * 0.32, dy: v.dy * 0.32); life = 0.34
         case .tear(let p, let v): art = Sprites.tear; at = p; move = CGVector(dx: v.dx * 0.5, dy: v.dy * 0.5); life = 0.5
         case .whiff(let p): art = Sprites.whiff; at = p; move = CGVector(dx: 0, dy: -20); life = 1.3; grow = (0.8, 1.2); strong = 0.8
+        case .fluff(let p, let v): art = Sprites.fluff; at = p; move = CGVector(dx: v.dx * 0.8, dy: v.dy * 0.8 + 18); life = 0.8; spin = v.dx / 40; strong = 0.95
+        case .gift(let p, let g): art = Sprites.gift(g); at = p; move = CGVector(dx: 0, dy: -58); life = 1.5; grow = (0.9, 1.7)
         }
         guard let art, let host = root.layer else { return }
         let l = CALayer(); l.contents = art; l.contentsScale = Sprites.scale; l.bounds = CGRect(x: 0, y: 0, width: CGFloat(art.width) / Sprites.scale, height: CGFloat(art.height) / Sprites.scale); l.zPosition = 10; l.opacity = 0; l.setAffineTransform(CGAffineTransform(rotationAngle: spin))

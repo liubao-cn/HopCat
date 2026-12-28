@@ -16,6 +16,8 @@ public enum Side: String, CaseIterable, Sendable {
     var out: CGFloat { self == .right ? -1 : 1 }
     /// 贴墙跑时身子转多少
     var wallAngle: CGFloat { self == .left ? .pi / 2 : self == .right ? -.pi / 2 : 0 }
+    /// 从这条边往里走 `normal`、沿着边走到 `along` 的那个点
+    func point(in s: CGRect, _ along: CGFloat, _ normal: CGFloat) -> CGPoint { switch self { case .bottom: CGPoint(x: along, y: s.maxY - normal); case .left: CGPoint(x: s.minX + normal, y: along); case .right: CGPoint(x: s.maxX - normal, y: along) } }
     /// 竖着的时候脸朝图标
     var sideFace: CGFloat { self == .left ? -1 : 1 }
 }
@@ -53,13 +55,7 @@ public struct DockState: Equatable, Sendable {
     var start: CGFloat { (icons.first.map { $0.along - $0.size / 2 }) ?? (side.sideways ? screen.midY : screen.midX) }
     var end: CGFloat { (icons.last.map { $0.along + $0.size / 2 }) ?? (side.sideways ? screen.midY : screen.midX) }
 
-    public func point(_ along: CGFloat, _ normal: CGFloat, side other: Side? = nil) -> CGPoint {
-        switch other ?? side {
-        case .bottom: CGPoint(x: along, y: screen.maxY - normal)
-        case .left: CGPoint(x: screen.minX + normal, y: along)
-        case .right: CGPoint(x: screen.maxX - normal, y: along)
-        }
-    }
+    public func point(_ along: CGFloat, _ normal: CGFloat) -> CGPoint { side.point(in: screen, along, normal) }
     public func along(_ p: CGPoint) -> CGFloat { side.sideways ? p.y : p.x }
     public func normal(_ p: CGPoint) -> CGFloat {
         switch side {

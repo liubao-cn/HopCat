@@ -12,6 +12,8 @@ public struct Look: Sendable {
     /// 近侧前爪画在头前面（舔爪子时）
     public var armInFront = false
     public var headphones = false
+    /// 过节穿什么
+    public var wear: Outfit?
     /// 瞳孔放大多少
     public var pupil: CGFloat = 0
     public init() {}
@@ -22,7 +24,7 @@ public enum CatArt {
     static let line: CGFloat = 3.1, halo: CGFloat = 2.4
     static let phoneTint = Tint(0xff7a59), dark = Tint(0x2d2a33)
 
-    private struct Part { let path: CGPath; var width: CGFloat = 0; let color: Tint }
+    struct Part { let path: CGPath; var width: CGFloat = 0; let color: Tint }
 
     /// 头像：设置窗口和菜单里用，原点在头的中心
     public static func portrait(_ g: CGContext, _ b: Breed, _ look: Look = Look(), drowsy: Bool = false, flatEars: Bool = false) {
@@ -36,7 +38,7 @@ public enum CatArt {
         p.addLines(between: [CGPoint(x: x1 + nx * r1, y: y1 + ny * r1), CGPoint(x: x2 + nx * r2, y: y2 + ny * r2), CGPoint(x: x2 - nx * r2, y: y2 - ny * r2), CGPoint(x: x1 - nx * r1, y: y1 - ny * r1)])
         p.closeSubpath()
     }
-    private static func circle(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat? = nil) -> CGRect { CGRect(x: x - rx, y: y - (ry ?? rx), width: rx * 2, height: (ry ?? rx) * 2) }
+    static func circle(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat? = nil) -> CGRect { CGRect(x: x - rx, y: y - (ry ?? rx), width: rx * 2, height: (ry ?? rx) * 2) }
 
     private static func headPath(_ rx: CGFloat, _ ry: CGFloat) -> CGPath {
         let p = CGMutablePath(), P = { (x: CGFloat, y: CGFloat) in CGPoint(x: x, y: y) }
@@ -58,11 +60,11 @@ public enum CatArt {
         return p
     }
 
-    static func draw(_ g: CGContext, _ p: Pose, _ b: Breed, _ o: Look, headOnly: Bool = false) {
+    static func draw(_ g: CGContext, _ p: Pose, _ b: Breed, _ o: Look, headOnly: Bool = false, under: [Layer] = []) {
         let rx = 28.5 + (b.chubby ? 2.5 : 0) - (b.slim ? 2.5 : 0), ry = 23.5 + (b.chubby ? 0.8 : 0) - (b.slim ? 0.8 : 0)
         let earSize: CGFloat = b.chubby ? 0.84 : b.slim ? 1.14 : 1, earX: CGFloat = 16.5 + (b.chubby ? 1.5 : 0)
         let legC = b.leg ?? b.base, tailC = b.tail ?? b.base, lx = clamp(p[.lookX], -1.9, 1.9), ly = clamp(p[.lookY], -1, 1)
-        var layers: [(parts: [Part], detail: () -> Void)] = []
+        var layers = under
 
         func leg(_ sx: CGFloat, _ sy: CGFloat, _ fx: CGFloat, _ fy: CGFloat, _ c: Tint, _ paw: Tint, _ w: CGFloat) -> [Part] {
             let l = CGMutablePath(); l.move(to: CGPoint(x: sx, y: sy)); l.addLine(to: CGPoint(x: fx, y: fy))
@@ -117,8 +119,9 @@ public enum CatArt {
                     g.setStrokeColor(b.outline.cg(0.42)); g.setLineWidth(2)
                     g.addArc(center: CGPoint(x: p[.hipx] + 1, y: p[.hipy] + 2.5), radius: p[.haunch], startAngle: -1.25, endAngle: 0.55, clockwise: false); g.strokePath()
                 }
-                collar(g, p, b)
+                if o.wear != .scarf { collar(g, p, b) }
             }))
+            if o.wear == .scarf { layers.append(scarf(g, p)) }
         }
 
         /* 头 */
@@ -157,6 +160,7 @@ public enum CatArt {
             if o.headphones { phones(g, rx, ry) }
             g.restoreGState()
         }))
+        if let w = o.wear { layers.append(contentsOf: hat(g, w, place, lx)) }
         if o.armInFront, !headOnly {
             let l = CGMutablePath(); l.move(to: CGPoint(x: p[.chx] + 4, y: p[.chy] + 6)); l.addLine(to: CGPoint(x: p[.fnx], y: p[.fny]))
             layers.append(([Part(path: l, width: 9.6, color: legC), Part(path: CGPath(ellipseIn: circle(p[.fnx], p[.fny] - 1, 6.6, 6), transform: nil), color: b.paw)], {}))

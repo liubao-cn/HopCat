@@ -19,6 +19,12 @@
 - **会饿**：中午和傍晚，它叼着空碗探头等你。点一下碗就倒粮；没人喂它就自己翻粮吃，不会生病，也不催你。
 - **会闹、会上厕所**：空碗一直没人理，等你停手了它躺下撒泼，只闹一次。吃完过一阵，去废纸篓边上嘘嘘、拉臭臭，刨沙埋好，然后在窗口和屏幕边上疯跑一圈。它不碰废纸篓里的文件。你一动，这些都马上停。
 - **能逗**：摸它会呼噜，摸舒服了翻肚皮打滚；戳它会应一声，连着戳会哈气。右键点它能打开菜单。
+- **拎起来换地方**：按住它就能拎起来，它会软成一长条。放在窗口边上，它就住在那个软件上：你拖窗口，它坐在上面兜风；窗口被挡住，它先回程序坞，露出来又回去。也能放在屏幕底边，或让它躲在屏幕侧边探头。
+- **逗猫棒**：按住菜单栏的小猫头往外拖，拖出来的是一根羽毛，它追着扑，扑到了就吊在上面。松手就收起来。
+- **带礼物**：它趁你不在出去逛，回来有时叼着一件小东西：从微信叼来小信封，从终端叼来小虫子。点一下收进收藏柜；不理它也没关系，它自己会放进去。一小时最多一件，没有任务，也不用集齐。
+- **过节换装**：元旦戴尖角帽，春节系红围巾，中秋、万圣节、圣诞节也各有一身。平时想穿，在菜单里选。
+- **陪你打字**：你一敲键盘，它就架起一把小键盘，你敲一下，它敲一下。默认关着，在菜单里打开。
+- **换猫有过场**：换品种时，两只猫会碰个面再交班：碰鼻子、打一架，或者从背后吓一跳。
 - **会叫**：八个品种的声音各不相同，都是真猫的录音。默认只在你碰它时出声，很轻；开会、用麦克风、看视频时不出声。
 - **秋千遥控器**：有音乐软件在放歌时，它戴上耳机，从菜单栏的小猫头图标下面荡着秋千下来，十几秒就回去，鼠标移到图标上能再叫它。点它暂停或接着放，双击下一首，在它身上滚动调音量。
 - **有脾气**：跑累了会犯懒，老被晃晕会背过头不理你，凑近慢慢摸摸它的头能哄好。脾气只影响怎么跑，不影响报信。
@@ -29,6 +35,8 @@
 ![八个品种](docs/breeds.png)
 
 ![它的一天：吃饭、撒泼、拉臭臭、埋好、跑酷、打滚](docs/life.png)
+
+![拎起来、逗猫棒、换猫、叼礼物、过节](docs/play.png)
 
 不想等的话，点菜单里的「让它表演」就能看。
 
@@ -56,14 +64,17 @@ curl -fL https://github.com/liubao-cn/HopCat/releases/latest/download/HopCat.zip
 
 - **辅助功能**：用来读程序坞图标的位置、名字和红点数字，以及状态栏图标的位置和属于哪个软件；还用来在你点秋千上的小猫时，替你按一下键盘上的「播放/暂停」或「下一首」。除此之外它不点击、不输入，也不读窗口里的内容。
 - **不给权限也能玩**：它会按程序坞的设置估个大概，跟着你跳，只是落点差一点，也不会报信。
-- **溜出来时**：它会看窗口的位置和属于哪个软件，好知道哪里能站；还会看你停手了多久、有没有软件在用麦克风或不让屏幕变暗。不看窗口标题和内容，也不知道你按了什么键。
+- **溜出来时**：它会看窗口的位置和属于哪个软件，好知道哪里能站，你把它放在窗口上时也一样；还会看你停手了多久、有没有软件在用麦克风或不让屏幕变暗。不看窗口标题和内容，也不知道你按了什么键。
 - **声音**：听歌时只问系统「哪个软件在出声」，不录音。在秋千上滚动会调系统音量。
-- **联网**：只为检查和下载新版访问 GitHub，每天最多自动查一次，不带任何个人信息，可以关掉。没有统计。它今天逛过哪些软件、吃了几顿，只记在你的电脑上，第二天清空。
+- **打字**：打开「陪你打字」后，它会收到系统「有键按下」的通知，这样才跟得上你的手。它只当成你敲了一下，不看是哪个键，不记内容，只在本机记一个总次数；输密码时系统不会通知它。没打开就完全不收。代码在 `Sources/HopCat/Director.swift` 的 `listen()`。
+- **联网**：只为检查和下载新版访问 GitHub，每天最多自动查一次，不带任何个人信息，可以关掉。没有统计。它今天逛过哪些软件、吃了几顿，只记在你的电脑上，第二天清空。收藏柜会一直留着，里面只有软件名、次数和日期。
 
 ## 已知的限制
 
 - 秋千按固定的节奏晃，跟不上真实的拍子。要合拍得录系统声音，权限太重，没有做。
 - 暂停和下一首靠模拟键盘的播放键，由系统交给最近在放的软件。那个软件不认播放键的话，就没有反应。
+- 点菜单栏的小猫头，松开鼠标菜单才弹出来，因为按住往外拖是逗猫棒。
+- 逗猫棒只在一块屏幕上玩。拎着它可以跨屏幕，但多块屏幕没有实机试过。
 - 布偶猫没找到能用的真布偶录音，用的是一只叫声比较软的猫。
 - 有全屏软件时它不出来，退出全屏后会补上没报的信。
 - 系统不告诉别的软件名字气泡在哪，小猫是按图标位置推算的。间距在 macOS 27 上量过，更早的系统上可能差几个像素。
@@ -81,9 +92,9 @@ curl -fL https://github.com/liubao-cn/HopCat/releases/latest/download/HopCat.zip
 | 目录 | 内容 |
 |---|---|
 | `Sources/HopCatCore` | 小猫的脑子、作息和画法。不碰系统接口，用模拟的程序坞就能完整检查 |
-| `Sources/HopCat` | 读程序坞、看谁在放歌、透明窗口、出声、菜单和设置、在线升级 |
+| `Sources/HopCat` | 读程序坞、看谁在放歌、透明窗口、出声、菜单、设置和收藏柜、在线升级 |
 | `Assets/Sounds` | 声音，和每条录音的作者 |
-| `Tests` | 三个方位的落点、报信、脾气、作息、省电、溜出来的规矩、点击归谁、升级签名，以及随机乱操作 |
+| `Tests` | 三个方位的落点、报信、脾气、作息、省电、溜出来的规矩、点击归谁、拎起来的落点、逗猫棒、节日、升级签名，以及随机乱操作 |
 
 想加一个品种，在 `Sources/HopCatCore/Breed.swift` 里加一段就行；要有声音，再往 `Assets/Sounds` 里放 `品种-hi-0.m4a` 这样命名的录音，并在 `CREDITS.txt` 写明出处。想看所有动作的连续画面：
 
@@ -109,7 +120,7 @@ HOPCAT_SHEETS=/tmp ./scripts/test.sh --filter Sheets
 
 ## English
 
-HopCat is a little cat that lives behind your Mac's Dock. It hops from icon to icon as you move the pointer, sprints when you flick, taps the red badge when a new message arrives, and swings from the menu bar when music plays. When you step away it sneaks out to stroll along window edges, and it hides the moment you come back. It gets hungry at noon and in the evening, uses a litter tray by the Trash (and buries it), rolls over when petted, and works as a play/pause, next, and volume remote while music plays. Voices are real cat recordings. Eight breeds, moods that change with how you treat it, and it works with the Dock on the left, bottom, or right. It needs macOS 14 or later. Accessibility permission is used to read Dock icon positions, names, and badge counts, and menu bar icon positions, and to press the media keys when you click the cat on the swing. It goes online only to check GitHub for signed updates, which you can turn off. The interface is in Simplified Chinese.
+HopCat is a little cat that lives behind your Mac's Dock. It hops from icon to icon as you move the pointer, sprints when you flick, taps the red badge when a new message arrives, and swings from the menu bar when music plays. When you step away it sneaks out to stroll along window edges, and it hides the moment you come back. It gets hungry at noon and in the evening, uses a litter tray by the Trash (and buries it), rolls over when petted, and works as a play/pause, next, and volume remote while music plays. Pick it up and drop it on a window to let it live there, drag a feather wand out of the menu bar icon, and collect the little things it brings back from the apps it visited. Voices are real cat recordings. Eight breeds, moods that change with how you treat it, and it works with the Dock on the left, bottom, or right. It needs macOS 14 or later. Accessibility permission is used to read Dock icon positions, names, and badge counts, and menu bar icon positions, and to press the media keys when you click the cat on the swing. It goes online only to check GitHub for signed updates, which you can turn off. The interface is in Simplified Chinese.
 
 ## 许可证
 

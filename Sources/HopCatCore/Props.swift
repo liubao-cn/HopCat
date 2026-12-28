@@ -27,6 +27,9 @@ enum Props {
         let u = m.shown, w = m.width / k; g.translateBy(x: m.at.x, y: m.at.y); g.scaleBy(x: k * (0.4 + 0.6 * u), y: k * (0.4 + 0.6 * u)); g.setAlpha(u)
         switch m.kind {
         case .plate: paint(g, box(-w / 2, -1.5, w, 8, 4), Tint(0xffe3b8), Tint(0xc98548)); g.setFillColor(Tint(0xf6a445).cg()); for x in stride(from: -w / 2 + 14, to: w / 2 - 10, by: 17) { g.fillEllipse(in: CGRect(x: x, y: 1.2, width: 3, height: 2.6)) }
+        case .rug:   // 换猫时踩的小地毯，两头有穗子
+            g.setLineCap(.round); for (w1, c) in [(4.6, CGColor(gray: 1, alpha: 0.95)), (1.8, Tint(0x9c4a5e).cg())] as [(CGFloat, CGColor)] { g.setStrokeColor(c); g.setLineWidth(w1); for s in [-1, 1] as [CGFloat] { for y in [0, 3, 6] as [CGFloat] { g.move(to: CGPoint(x: s * w / 2, y: y)); g.addLine(to: CGPoint(x: s * (w / 2 + 5), y: y + 1)) } }; g.strokePath() }
+            paint(g, box(-w / 2, -1.5, w, 9, 3), Tint(0xe8788c), Tint(0x8d3f55)); g.setFillColor(Tint(0xffd9a0).cg()); for x in stride(from: -w / 2 + 12, to: w / 2 - 8, by: 20) { g.fill(CGRect(x: x, y: -1.5, width: 5, height: 9)) }; g.setStrokeColor(Tint(0x8d3f55).cg()); g.setLineWidth(2.4); g.addPath(box(-w / 2, -1.5, w, 9, 3)); g.strokePath()
         case .cushion: paint(g, box(-w / 2, -5, w, 15, 7.5), Tint(0xf7a8b8), Tint(0x9c4a5e)); g.setFillColor(CGColor(gray: 1, alpha: 0.35)); g.addPath(box(-w / 2 + 7, -2.6, w - 14, 3.2, 1.6)); g.fillPath()
         case .tray:
             paint(g, box(-w / 2, -6, w, 20, 6), Tint(0x4f9d9a), Tint(0x23514f)); g.setFillColor(Tint(0xead9b4).cg()); g.addPath(box(-w / 2 + 3, -5, w - 6, 11, 4)); g.fillPath()
@@ -48,5 +51,41 @@ enum Props {
         let u = m.shown, w = m.width / k; g.translateBy(x: m.at.x, y: m.at.y); g.scaleBy(x: k * (0.4 + 0.6 * u), y: k * (0.4 + 0.6 * u)); g.setAlpha(u)
         if m.kind == .tray { paint(g, box(-w / 2, 2, w, 12, 5), Tint(0x5fb3ae), Tint(0x23514f), 2.4, halo: false); g.setFillColor(CGColor(gray: 1, alpha: 0.3)); g.addPath(box(-w / 2 + 6, 4.6, w - 12, 2.4, 1.2)); g.fillPath() }
         if let f = m.bowl { g.translateBy(x: m.way * 40, y: 0); bowl(g, f) }
+    }
+
+    /// 小包袱：一根小棍挑着，换班走的那只背着
+    static func bundle(_ g: CGContext, _ p: Pose) {
+        g.saveGState(); defer { g.restoreGState() }; g.translateBy(x: p[.chx] - 4, y: p[.chy] - 25); g.setLineCap(.round)
+        for (w, c) in [(9.6, CGColor(gray: 1, alpha: 0.95)), (5.4, edge.cg()), (2.8, Tint(0xc98548).cg())] as [(CGFloat, CGColor)] { g.setStrokeColor(c); g.setLineWidth(w); g.move(to: CGPoint(x: 18, y: 25)); g.addLine(to: CGPoint(x: -36, y: -1)); g.strokePath() }
+        let sack = CGMutablePath(); sack.move(to: CGPoint(x: -36, y: 2)); sack.addQuadCurve(to: CGPoint(x: -46, y: 17), control: CGPoint(x: -47, y: 6)); sack.addQuadCurve(to: CGPoint(x: -22, y: 17), control: CGPoint(x: -34, y: 31)); sack.addQuadCurve(to: CGPoint(x: -32, y: 2), control: CGPoint(x: -21, y: 6)); sack.closeSubpath()
+        paint(g, sack, Tint(0xe2574c)); g.setFillColor(CGColor(gray: 1, alpha: 0.9)); for (x, y) in [(-39, 11), (-30, 10), (-35, 18), (-27, 17)] as [(CGFloat, CGFloat)] { g.fillEllipse(in: CGRect(x: x - 1.8, y: y - 1.8, width: 3.6, height: 3.6)) }
+        for s in [-1, 1] as [CGFloat] { let k = CGMutablePath(); k.move(to: CGPoint(x: -34, y: 2)); k.addQuadCurve(to: CGPoint(x: -34 + s * 9, y: -6), control: CGPoint(x: -34 + s * 3, y: -7)); k.addQuadCurve(to: CGPoint(x: -34, y: 2), control: CGPoint(x: -34 + s * 9, y: 1)); k.closeSubpath(); paint(g, k, Tint(0xe2574c), edge, 2, halo: false) }
+    }
+
+    /// 小键盘，原点在上沿正中。`hits` 是两只爪子底下的键：横坐标，和刚砸下去的劲儿
+    static func keyboard(_ g: CGContext, _ w: CGFloat, _ hits: [(CGFloat, CGFloat)]) {
+        paint(g, box(-w / 2, 0, w, 14, 3.4), Tint(0xf3eee6), Tint(0x4a3a30), 2.4); g.setFillColor(Tint(0xcfc4b6).cg()); g.addPath(box(-w / 2 + 1.6, 10.6, w - 3.2, 2.2, 1)); g.fillPath()
+        let n = Int((w - 6) / 7.4), step = (w - 6) / CGFloat(n)
+        for row in 0..<2 { for i in 0..<n {
+            let x = -w / 2 + 3 + CGFloat(i) * step, on = hits.map { abs(x + step / 2 - $0.0) < step * 1.1 ? $0.1 : 0 }.max() ?? 0
+            g.setFillColor((on > 0.05 ? Tint(0xff8a3d) : Tint(0xffffff)).cg()); let k = box(x + 0.7, 1.6 + CGFloat(row) * 4.4 + on * 0.8, step - 1.4, 3.5, 1); g.addPath(k); g.fillPath(); g.setStrokeColor(Tint(0xa89b8c).cg(0.8)); g.setLineWidth(0.7); g.addPath(k); g.strokePath()
+        } }
+        /* 砸下去的那一下，旁边迸几道短线 */
+        g.setLineCap(.round); for (x, f) in hits where f > 0.12 { for (w1, c) in [(4.2, CGColor(gray: 1, alpha: 0.95 * f)), (2, Tint(0xf0643c).cg(f))] as [(CGFloat, CGColor)] { g.setStrokeColor(c); g.setLineWidth(w1); for a in [-2.75, -0.39] as [CGFloat] { let r: CGFloat = 11.5 + (1 - f) * 4; for d in [-0.32, 0.32] as [CGFloat] { g.move(to: CGPoint(x: x + cos(a + d) * r, y: -3 + sin(a + d) * r)); g.addLine(to: CGPoint(x: x + cos(a + d) * (r + 5), y: -3 + sin(a + d) * (r + 5))) } }; g.strokePath() } }
+    }
+
+    /// 逗猫棒：鼠标是棒子尖，一截线吊着羽毛
+    static func wand(_ g: CGContext, _ hand: CGPoint, _ f: CGPoint) {
+        g.saveGState(); defer { g.restoreGState() }; g.setLineCap(.round); g.setLineJoin(.round)
+        let end = CGPoint(x: hand.x + 34, y: hand.y - 42), sag = CGPoint(x: (hand.x + f.x) / 2, y: (hand.y + f.y) / 2 + 9)
+        for (w, c) in [(7, CGColor(gray: 1, alpha: 0.95)), (4, edge.cg()), (2, Tint(0xd99a5b).cg())] as [(CGFloat, CGColor)] { g.setStrokeColor(c); g.setLineWidth(w); g.move(to: hand); g.addLine(to: end); g.strokePath() }
+        for (w, c) in [(3.4, CGColor(gray: 1, alpha: 0.9)), (1.4, Tint(0x6b5a50).cg())] as [(CGFloat, CGColor)] { g.setStrokeColor(c); g.setLineWidth(w); g.move(to: hand); g.addQuadCurve(to: f, control: sag); g.strokePath() }
+        g.translateBy(x: f.x, y: f.y); g.rotate(by: atan2(f.y - hand.y, f.x - hand.x) - .pi / 2)
+        func plume(_ a: CGFloat, _ long: CGFloat, _ c: UInt32, _ d: UInt32) {
+            g.saveGState(); g.rotate(by: a); let p = CGMutablePath(); p.move(to: .zero); p.addQuadCurve(to: CGPoint(x: -1, y: long), control: CGPoint(x: -10, y: long * 0.55)); p.addQuadCurve(to: .zero, control: CGPoint(x: 9, y: long * 0.5)); p.closeSubpath()
+            paint(g, p, Tint(c), Tint(d), 1.8); g.setStrokeColor(Tint(d).cg(0.8)); g.setLineWidth(1.1); g.move(to: .zero); g.addLine(to: CGPoint(x: -0.6, y: long * 0.8)); g.strokePath(); g.restoreGState()
+        }
+        plume(0.5, 24, 0xffd45c, 0x9a6a14); plume(-0.5, 24, 0x7fd0c4, 0x2f7a72); plume(0, 31, 0xff7a59, 0x8f3420)
+        paint(g, CGPath(ellipseIn: CGRect(x: -4, y: -4, width: 8, height: 8), transform: nil), Tint(0xffcf4a), edge, 1.8); g.setFillColor(edge.cg()); g.fillEllipse(in: CGRect(x: -0.9, y: 0.6, width: 1.8, height: 1.8))
     }
 }

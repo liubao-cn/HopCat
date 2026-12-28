@@ -23,6 +23,28 @@ enum Lookout {
             return WindowBox(id: id, app: w[kCGWindowOwnerName as String] as? String ?? "", frame: r)
         }
     }
+    /// 只问一个窗口这会儿在哪，很快，拖窗口时每一帧都能问
+    static func frame(of id: Int) -> CGRect? {
+        var ids = [UnsafeRawPointer(bitPattern: UInt(id))]; guard let one = ids.withUnsafeMutableBufferPointer({ CFArrayCreate(nil, $0.baseAddress, 1, nil) }), let w = (CGWindowListCreateDescriptionFromArray(one) as? [[String: Any]])?.first, w[kCGWindowIsOnscreen as String] as? Bool == true, let b = w[kCGWindowBounds as String] as? NSDictionary else { return nil }
+        return CGRect(dictionaryRepresentation: b)
+    }
+    /// 小猫离开程序坞时在哪块屏幕活动、能站哪儿。`near` 是你手里拎着它的位置；不给就看它住在哪
+    static func yard(_ d: DockState, nest: Nest?, near: CGPoint?) -> Yard {
+        let all = windows(); var at = near
+        if at == nil { switch nest { case .window(let app, _): at = all.first { $0.app == app && $0.frame.width >= 160 }.map { CGPoint(x: $0.frame.midX, y: $0.frame.minY + 4) }; case .floor(let id, _), .wall(let id, _, _): at = Displays.frame(of: id).map { CGPoint(x: $0.midX, y: $0.midY) }; case nil: break } }
+        let s = Displays.screen(at: at ?? CGPoint(x: d.screen.midX, y: d.screen.midY)); return Yard(id: Displays.id(of: s.frame), screen: s.frame, menuBar: s.menuBar, windows: all, keepOut: s.frame == d.screen ? keepOut(d) : .zero)
+    }
+    private static func keepOut(_ d: DockState) -> CGRect {
+        guard d.visible else { return .zero }; let s = d.screen, e = d.edge + 34
+        return d.side == .left ? CGRect(x: s.minX, y: s.minY, width: e, height: s.height) : d.side == .right ? CGRect(x: s.maxX - e, y: s.minY, width: e, height: s.height) : CGRect(x: s.minX, y: s.maxY - e, width: s.width, height: e)
+    }
+    /// 你一共敲过多少下键盘。系统半秒才更新一次，没有权限时才靠它
+    static var keys: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
+    /// 软件自己在安装包里写的类别，用来决定从它那儿带回什么
+    static func kind(of app: String, icons: [DockIcon]) -> String? {
+        let url = NSWorkspace.shared.runningApplications.first { $0.localizedName == app }?.bundleURL ?? icons.first { $0.name == app && $0.id.hasSuffix(".app") }.map { URL(fileURLWithPath: $0.id) }
+        return url.flatMap { Bundle(url: $0) }?.infoDictionary?["LSApplicationCategoryType"] as? String
+    }
     /// 状态栏里都有哪些软件的图标。只读位置和软件名；一个个问要点时间，别在主线程上调
     static func menuIcons(on screen: CGRect, menuBar: CGFloat) -> [MenuIcon] {
         guard AXIsProcessTrusted() else { return [] }
@@ -39,8 +61,7 @@ enum Lookout {
         }
     }
     static func ledges(_ d: DockState) -> [Ledge] {
-        let s = d.screen, e = d.edge + 34, dock = d.side == .left ? CGRect(x: s.minX, y: s.minY, width: e, height: s.height) : d.side == .right ? CGRect(x: s.maxX - e, y: s.minY, width: e, height: s.height) : CGRect(x: s.minX, y: s.maxY - e, width: s.width, height: e)
-        return Ledges.find(windows(), screen: s, menuBar: d.menuBar, keepOut: d.visible ? dock : .zero)
+        Ledges.find(windows(), screen: d.screen, menuBar: d.menuBar, keepOut: keepOut(d))
     }
 }
 
@@ -57,6 +78,7 @@ enum Diary {
     }
     private static var deeds: [String: Int] { store.string(forKey: "diaryDay") == today ? store.dictionary(forKey: "diaryDeeds") as? [String: Int] ?? [:] : [:] }
     /// 比如「你喂了 1 顿、埋屎 1 次、跑酷 2 次」
-    static var acts: String { let c = deeds; return ["你喂了", "自己吃了", "撒泼", "嘘嘘", "埋屎", "跑酷", "打滚"].compactMap { k in c[k].map { "\(k) \($0) \(k.hasSuffix("了") ? "顿" : "次")" } }.joined(separator: "、") }
+    static var acts: String { let c = deeds; return (["你喂了", "自己吃了", "撒泼", "嘘嘘", "埋屎", "跑酷", "打滚"].compactMap { k in c[k].map { "\(k) \($0) \(k.hasSuffix("了") ? "顿" : "次")" } } + (c["敲键盘"].map { ["陪你敲了 \($0) 下键盘"] } ?? [])).joined(separator: "、") }
+    static func typed(_ n: Int) { open(); var c = deeds; c["敲键盘", default: 0] += n; store.set(c, forKey: "diaryDeeds") }
     static var line: String { let p = places; return p.isEmpty ? "今天还没溜出去过" : "今天逛过：" + p.prefix(6).joined(separator: "、") + (p.count > 6 ? " 等 \(p.count) 个软件" : "") }
 }

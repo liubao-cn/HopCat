@@ -5,7 +5,8 @@ public enum Scene {
     /// 画布该以哪里为中心
     public static func center(_ b: Brain) -> CGPoint {
         if b.mode == .hide || b.inCorner { return b.peekPlace(b.peek) }
-        let up = 40 * b.scale; if let m = b.mat, b.mode == .life || b.mode == .hop { return CGPoint(x: (m.at.x + b.feet.x) / 2, y: (m.at.y + b.feet.y) / 2 - up) }
+        if b.isHeld || b.looseStep == .grab, let l = b.loose { return CGPoint(x: b.feet.x + l.rope.p[3].x * 0.5 * b.scale, y: b.feet.y - (Pose.long - 66) * b.scale) }
+        let up = 40 * b.scale; if let m = b.mat, [.life, .hop, .meet].contains(b.mode) { return CGPoint(x: (m.at.x + b.feet.x) / 2, y: (m.at.y + b.feet.y) / 2 - up) }
         return CGPoint(x: b.feet.x + up * sin(b.tilt), y: b.feet.y - up * cos(b.tilt))
     }
 
@@ -16,9 +17,10 @@ public enum Scene {
         switch b.mode {
         case .hide: peeking(g, b)
         case .roam where b.inCorner: peeking(g, b)
+        case .loose where b.walled: peeking(g, b)
         case .swing: swinging(g, b)
         default:
-            if b.clipped { clipBehindDock(g, b) }
+            if b.clipped || b.mode == .meet || b.loose?.emerging == true { clipBehindDock(g, b) }
             if let r = b.ledgeClip { g.clip(to: r) }
             if b.mode == .dash, abs(b.speed) > 900 { speedLines(g, b) }
             if b.grounded { if b.leg?.inside == true { let s = b.dock.screen; g.clip(to: CGRect(x: s.minX, y: b.dock.menuBar, width: s.width, height: s.height)) }; streaks(g, b) }
@@ -28,13 +30,13 @@ public enum Scene {
     }
 
     private static func look(_ b: Brain) -> Look {
-        var l = Look(); l.eyes = b.eyes; l.gaze = b.gaze; l.time = b.time; l.turnedAway = b.turnedAway; l.armInFront = b.armInFront; l.headphones = b.headphones; l.pupil = b.temperID == .hyper || b.temperID == .cling ? 0.5 : 0
+        var l = Look(); l.eyes = b.eyes; l.gaze = b.gaze; l.time = b.time; l.turnedAway = b.turnedAway; l.armInFront = b.armInFront; l.headphones = b.headphones; l.wear = b.outfit; l.pupil = b.playing ? 1.5 : b.temperID == .hyper || b.temperID == .cling ? 0.5 : 0
         return l
     }
 
     /// 只留程序坞外面的部分，看起来就像躲在它后面
     private static func clipBehindDock(_ g: CGContext, _ b: Brain) {
-        let s = b.dock.screen, e = b.hideout.edge
+        let s = b.hideout.screen, e = b.hideout.edge
         switch b.hideout.side {
         case .bottom: g.clip(to: CGRect(x: s.minX, y: s.minY, width: s.width, height: s.height - e))
         case .left: g.clip(to: CGRect(x: s.minX + e, y: s.minY, width: s.width - e, height: s.height))
@@ -45,12 +47,25 @@ public enum Scene {
     private static func peeking(_ g: CGContext, _ b: Brain) {
         guard b.peek > 0.02 else { return }
         let p = b.peekPlace(b.peek), k = b.scale, h = b.hideout, side = h.side
+        if b.mode == .hide, b.desk > 0 { g.saveGState(); clipBehindDock(g, b); typing(g, b, at: b.deskPlace, head: b.head, tilt: b.peekTilt * (1 - b.desk), turn: 1); g.restoreGState(); return }
         g.saveGState(); clipBehindDock(g, b); g.translateBy(x: p.x, y: p.y + b.nod * k); g.rotate(by: b.peekTilt); g.scaleBy(x: k * b.peekTurn, y: k); CatArt.draw(g, b.pose, b.breed, look(b), headOnly: true)
         if b.holdsBowl { g.translateBy(x: b.pose[.lookX] * 9, y: 29); g.rotate(by: 0.05); Props.bowl(g, 0) }   // 饿了：叼着空碗
+        if let gift = b.holding { g.translateBy(x: b.pose[.lookX] * 9, y: 27); g.scaleBy(x: 0.92, y: 0.92); GiftArt.draw(g, gift) }
         g.restoreGState()
         guard b.peek > 0.62 else { return }
-        if side == .bottom { for s in [-1, 1] as [CGFloat] { CatArt.paw(g, b.breed, CGPoint(x: h.along + s * 21 * k, y: b.dock.point(0, h.edge - 1.5 * k, side: side).y), 0, k) } }
-        else { let x = b.dock.point(0, h.edge - 1.5 * k, side: side).x; for d in [27, 42] as [CGFloat] { CatArt.paw(g, b.breed, CGPoint(x: x, y: h.along + d * k), side.wallAngle, k) } }
+        for d in side == .bottom ? [-21, 21] : [27, 42] as [CGFloat] { CatArt.paw(g, b.breed, side.point(in: h.screen, h.along + d * k, h.edge - 1.5 * k), side.wallAngle, k) }   // 两只爪子扒着边
+    }
+
+    // MARK: 陪你打字
+    /// `at` 是键盘底边正中；`turn` 小于 1 时像是正转过身来
+    private static func typing(_ g: CGContext, _ b: Brain, at: CGPoint, head h: CGPoint, tilt: CGFloat, turn: CGFloat) {
+        let k = b.scale, low = b.deskLow, home = TypeArt.head(low: low); var p = b.pose; if low { p[.ear] = max(p[.ear], 0.55) }
+        g.saveGState(); g.translateBy(x: at.x, y: 0); g.scaleBy(x: max(turn, 0.02), y: 1); g.translateBy(x: -at.x, y: 0)
+        g.saveGState(); g.translateBy(x: h.x, y: h.y + (b.nod + b.hit * 2) * k); g.rotate(by: tilt); g.scaleBy(x: k, y: k); CatArt.draw(g, p, b.breed, look(b), headOnly: true, under: TypeArt.body(g, b.breed, b.paws, from: home, time: b.time, tail: b.hit > 0)); g.restoreGState()
+        g.translateBy(x: at.x, y: at.y); g.scaleBy(x: k, y: k)
+        g.saveGState(); g.translateBy(x: 0, y: -14); Props.keyboard(g, 102, [(TypeArt.paw(-1, 0).x, b.tapSide ? b.hit : 0), (TypeArt.paw(1, 0).x, b.tapSide ? 0 : b.hit)]); g.restoreGState()
+        for (s, up) in [(-1, b.paws.0), (1, b.paws.1)] as [(CGFloat, CGFloat)] { CatArt.paw(g, b.breed, TypeArt.paw(s, up), 0, TypeArt.pawScale) }
+        g.restoreGState()
     }
 
     private static func swinging(_ g: CGContext, _ b: Brain) {
@@ -63,6 +78,20 @@ public enum Scene {
         let plank = CGPath(roundedRect: CGRect(x: -half - 4, y: -1, width: half * 2 + 8, height: 6), cornerWidth: 3, cornerHeight: 3, transform: nil)
         g.setFillColor(Tint(0xc98548).cg()); g.addPath(plank); g.fillPath(); g.setStrokeColor(Tint(0x6b431f).cg()); g.setLineWidth(1.4); g.addPath(plank); g.strokePath(); g.restoreGState()
         body(g, b)
+    }
+
+    // MARK: 旁边那张小画布：换猫时的另一只猫、逗猫棒
+    public static func sideCenter(_ b: Brain) -> CGPoint? {
+        if let g = b.guest, g.shown > 0 { return CGPoint(x: g.feet.x, y: g.feet.y - 48 * b.scale) }
+        if let f = b.feather, let p = b.pointer { return CGPoint(x: (f.p.x + p.x) / 2, y: (f.p.y + p.y) / 2) }
+        return nil
+    }
+    public static func drawSide(_ g: CGContext, _ b: Brain) {
+        g.saveGState(); defer { g.restoreGState() }
+        if let c = b.guest, c.shown > 0 {
+            let k = b.scale; clipBehindDock(g, b); g.translateBy(x: c.feet.x, y: c.feet.y); g.scaleBy(x: k * c.turn * (1 + c.squash * 0.55), y: k * (1 - c.squash)); guard abs(c.turn) > 0.06 else { return }
+            var l = Look(); l.eyes = c.eyes; l.time = b.time; l.armInFront = c.arm; l.wear = b.outfit; if c.bag { Props.bundle(g, c.pose) }; CatArt.draw(g, c.pose, c.breed, l)
+        } else if let f = b.feather, let p = b.pointer { Props.wand(g, p, f.p) }
     }
 
     private static func speedLines(_ g: CGContext, _ b: Brain) {
@@ -79,11 +108,12 @@ public enum Scene {
     }
 
     private static func body(_ g: CGContext, _ b: Brain) {
+        if b.parked, b.desk > 0.5 { return typing(g, b, at: b.deskPlace, head: b.head, tilt: 0, turn: b.desk * 2 - 1) }   // 转过身来，趴到键盘后面
         guard abs(b.turn) > 0.06 else { return }
         let k = b.scale, st = b.mode == .dash ? min(0.34, abs(b.speed) / 6500) : b.grounded ? (b.leg?.inside == true ? 0.42 : 0.2) : 0
-        g.saveGState(); g.setAlpha(b.fade); g.translateBy(x: b.feet.x, y: b.feet.y); g.rotate(by: b.tilt); g.scaleBy(x: k * b.turn * (1 + b.squash * 0.55) * (1 + st), y: k * (1 - b.squash) * (1 - st * 0.42))
+        g.saveGState(); g.setAlpha(b.fade); g.translateBy(x: b.feet.x, y: b.feet.y); g.rotate(by: b.tilt); g.scaleBy(x: k * b.turn * (b.parked ? max(1 - b.desk * 2, 0.02) : 1) * (1 + b.squash * 0.55) * (1 + st), y: k * (1 - b.squash) * (1 - st * 0.42))
         if b.pitch != 0 || b.spin != 0 { g.translateBy(x: 0, y: -32); g.rotate(by: b.pitch + b.spin); g.translateBy(x: 0, y: 32) }
-        var p = b.pose; if b.mode == .perch { p[.hdy] += b.nod }
+        var p = b.pose; if b.mode == .perch || b.parked { p[.hdy] += b.nod }
         CatArt.draw(g, p, b.breed, look(b)); g.restoreGState()
     }
 }

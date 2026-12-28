@@ -11,11 +11,11 @@ public enum Cue: String, CaseIterable, Sendable { case hi, hungry, happy, sad, h
 /// 该出什么声。`touched` 表示是你碰了它、喂了它或点名要看的
 public struct Sound: Sendable { public let cue: Cue, touched: Bool; public init(cue: Cue, touched: Bool) { self.cue = cue; self.touched = touched } }
 /// 鼠标正停在哪儿：空碗、它身上、秋千上
-public enum Spot: Sendable { case bowl, cat, swing }
+public enum Spot: Sendable { case bowl, gift, cat, swing }
 
 /// 它脚下垫的东西，和上面的摆设
 struct Mat {
-    enum Kind { case plate, tray, cushion }
+    enum Kind { case plate, tray, cushion, rug }
     let kind: Kind, at: CGPoint, width: CGFloat, way: CGFloat   // way：它朝哪边
     var shown: CGFloat = 0, leaving = false
     /// 碗里还剩多少粮；没摆碗就是空
@@ -50,9 +50,9 @@ extension Brain {
     public func takeCues() -> [Sound] { defer { cues.removeAll() }; return cues }
     func cue(_ c: Cue, _ touched: Bool) { cues.append(Sound(cue: c, touched: touched)) }
 
-    public var holdsBowl: Bool { mode == .hide && hungry && trip == nil }
+    public var holdsBowl: Bool { mode == .hide && hungry && trip == nil && present == nil }
     public var racing: Bool { mode == .life && life?.act == .race }
-    public var purring: Bool { temperID != .sulk && (mode == .hide && pet > 0.3 || mode == .life && life?.act == .roll && life?.rising == 0 && (pet > 0.3 || shown)) }
+    public var purring: Bool { temperID != .sulk && ((mode == .hide || parked || walled) && pet > 0.3 || mode == .life && life?.act == .roll && life?.rising == 0 && (pet > 0.3 || shown)) }
     /// 打滚是在菜单里点的，不是摸出来的：手没放上去也滚一会儿
     private var shown: Bool { life?.staged == true }
     /// 正踩着东西跑，不是在空中
@@ -88,15 +88,15 @@ extension Brain {
         let x = m.at.x + m.way * (a == .roll ? 0 : a == .pee || a == .poop ? 0.12 : -0.22) * size
         jump(0.26, height: 0.8, clip: mode == .hide, to: { CGPoint(x: x, y: m.at.y) }, end: { [unowned self] in setMode(.life); facing = m.way; tilt = 0; pitch = 0; squashV += 5 })
     }
-    private func place(_ kind: Mat.Kind) -> Mat {
-        let s = dock.screen, w = (kind == .cushion ? 1.5 : 1.62) * size, thick = 17 * scale, way: CGFloat = dock.side.sideways ? dock.side.out : facing; var a = along, out = dock.edge + 8 + w / 2
+    func place(_ kind: Mat.Kind) -> Mat {
+        let s = dock.screen, w = (kind == .cushion ? 1.5 : kind == .rug ? 2.4 : 1.62) * size, thick = 17 * scale, way: CGFloat = dock.side.sideways ? dock.side.out : facing; var a = along, out = dock.edge + 8 + w / 2
         if kind == .cushion, let p = pointer, pet > 0.3 { a = dock.along(p); if dock.side.sideways { a -= 0.16 * size; out = max(out, dock.normal(p)) } }   // 肚皮正好翻在你手底下
         let at = dock.side == .bottom ? CGPoint(x: clamp(a, s.minX + w / 2 + 6, s.maxX - w / 2 - 6), y: s.maxY - dock.edge - thick - 6) : CGPoint(x: dock.point(0, out).x, y: clamp(a + 0.36 * size, dock.menuBar + 1.08 * size, s.maxY - thick - 4))
         return Mat(kind: kind, at: at, width: w, way: way)
     }
 
     /// 手里的事全放下，东西收走
-    func tidy() { life = nil; errand = nil; mat?.leaving = true; spin = 0 }
+    func tidy() { life = nil; errand = nil; loose = nil; duet = nil; guest = nil; mat?.leaving = true; spin = 0 }
     private func leave() { tidy(); goHide() }
     /// 到点做一次
     private func at(_ when: CGFloat, _ k: Int, _ run: () -> Void) { guard let l = life, l.n == k, l.t >= when else { return }; life!.n += 1; run() }

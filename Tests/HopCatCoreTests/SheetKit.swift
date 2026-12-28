@@ -25,7 +25,7 @@ enum SheetKit {
                 g.setFillColor(CGColor(gray: 1, alpha: 0.5)); let a = s.point(s.start - 6, r.sim.margin), b = s.point(s.end + 6, s.edge); g.fill(CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y)))
                 for icon in s.icons { let p = s.point(icon.along, r.sim.margin + r.sim.pad + icon.size / 2); g.setFillColor(CGColor(srgbRed: 0.3, green: 0.5, blue: 0.85, alpha: 1)); g.fill(CGRect(x: p.x - icon.size * 0.41, y: p.y - icon.size * 0.41, width: icon.size * 0.82, height: icon.size * 0.82)) }
                 g.setFillColor(CGColor(gray: 1, alpha: 0.95)); if let h = r.brain.hovered { g.fill(r.brain.systemLabel(h)) }; if let b = r.brain.bubble { g.setFillColor(CGColor(srgbRed: 1, green: 0.94, blue: 0.84, alpha: b.shown)); g.fill(b.rect) }
-                Scene.draw(g, r.brain); g.restoreGState()
+                Scene.draw(g, r.brain); if Scene.sideCenter(r.brain) != nil { Scene.drawSide(g, r.brain) }; g.restoreGState()
             }
         }, name)
     }

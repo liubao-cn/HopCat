@@ -6,7 +6,9 @@ final class Hand {
     private final class Pad: NSView {
         weak var hand: Hand?
         override func acceptsFirstMouse(for _: NSEvent?) -> Bool { true }
-        override func mouseDown(with e: NSEvent) { hand?.onTap?(e.clickCount) }
+        override func mouseDown(with e: NSEvent) { hand?.pressed(e) }
+        override func mouseDragged(with e: NSEvent) { hand?.dragged() }
+        override func mouseUp(with e: NSEvent) { hand?.released(e) }
         override func rightMouseDown(with e: NSEvent) { hand?.onMenu?(e) }
         override func scrollWheel(with e: NSEvent) {
             guard hand?.scrolls == true else { hand?.stepAside(); return }
@@ -15,7 +17,8 @@ final class Hand {
     }
     private let panel: NSPanel, pad = Pad(), side: CGFloat = 26
     private var aside = Date.distantPast
-    var onTap: ((Int) -> Void)?, onScroll: ((CGFloat) -> Void)?, onMenu: ((NSEvent) -> Void)?
+    private var from: CGPoint?, press = 0
+    var onTap: ((Int) -> Void)?, onGrab: (() -> Void)?, onScroll: ((CGFloat) -> Void)?, onMenu: ((NSEvent) -> Void)?
     /// 滚动归不归它管。不归的话马上让开，别耽误你滚页面
     var scrolls = false
 
@@ -25,6 +28,15 @@ final class Hand {
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 2); panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]; pad.hand = self; panel.contentView = pad
     }
     var isOut: Bool { panel.isVisible }
+
+    /* 点一下是逗它；按住拖开，或按住不放一会儿，就是拎起来。秋千上的点击马上算数，不等松手 */
+    private func pressed(_ e: NSEvent) {
+        if scrolls { onTap?(e.clickCount); return }
+        from = NSEvent.mouseLocation; press += 1; let n = press; DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { [weak self] in if let self, press == n, from != nil, NSEvent.pressedMouseButtons & 1 == 1 { lift() } }
+    }
+    private func dragged() { guard let from else { return }; let p = NSEvent.mouseLocation; if hypot(p.x - from.x, p.y - from.y) > 5 { lift() } }
+    private func released(_ e: NSEvent) { if from != nil { from = nil; onTap?(max(e.clickCount, 1)) } }
+    private func lift() { from = nil; onGrab?() }
     private func stepAside() { aside = Date().addingTimeInterval(1.2); follow(nil) }
     /// 跟到鼠标底下；给空就撤走
     func follow(_ p: CGPoint?) {

@@ -57,8 +57,10 @@ struct SettingsView: View {
             HStack { Spacer(); Button("还原手感") { prefs.size = 46; prefs.lag = 1; prefs.bounce = 1 }.controlSize(.small) }.padding(.top, -8)
             HStack { Picker("没人时溜出来逛逛", selection: $prefs.roamAfter) { Text("不出来").tag(0.0); ForEach([1.0, 2, 5, 10], id: \.self) { Text("停手 \(Int($0)) 分钟后").tag($0) } }.fixedSize(); Text(live.diary).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
             HStack { Picker("声音", selection: $prefs.voice) { ForEach(Voice.When.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) } }.fixedSize(); Slider(value: $prefs.volume, in: 0.1...1).frame(width: 130).accessibilityLabel("音量").disabled(prefs.voice == "never"); Button("听一声") { voice.play(Sound(cue: .hi, touched: true), breed: prefs.breed) }.disabled(prefs.voice == "never"); Spacer(); Button("声音来自") { credits = true }.popover(isPresented: $credits) { ScrollView { Text(Voice.credits).font(.caption).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding() }.frame(width: 520, height: 340) } }
-            HStack(spacing: 16) {
-                Toggle("按点吃饭、上厕所", isOn: $prefs.daily); Toggle("来消息时报信", isOn: $prefs.reports); Toggle("放歌时荡秋千", isOn: $prefs.swings)
+            HStack { Picker("换装", selection: $prefs.outfit) { Text("过节才穿").tag("auto"); Text("不穿").tag("none"); Divider(); ForEach(Outfit.allCases, id: \.rawValue) { Text("\($0.name)（\($0.festival)）").tag($0.rawValue) } }.fixedSize(); Spacer(); Button("收藏柜") { (NSApp.delegate as? AppDelegate)?.openCabinet() } }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .leading), count: 3), alignment: .leading, spacing: 8) {
+                Toggle("来消息时报信", isOn: $prefs.reports); Toggle("放歌时荡秋千", isOn: $prefs.swings); Toggle("按点吃饭、上厕所", isOn: $prefs.daily)
+                Toggle("带小东西回来", isOn: $prefs.gifts); Toggle("陪我打字", isOn: $prefs.typing).help("你敲键盘，它架起小键盘跟着敲。它只要知道你敲了一下，不看是哪个键，也不记")
                 Toggle("开机自动启动", isOn: Binding(get: { live.login }, set: { on in problem = LoginItem.set(on).map { LoginItem.placed ? $0 : "请先把跳坞猫拖到「应用程序」文件夹，再打开这一项。" } ?? (LoginItem.needsApproval ? "还要在「系统设置 → 通用 → 登录项」里允许一下。" : ""); live.login = LoginItem.on }))
             }.toggleStyle(.checkbox)
             if !problem.isEmpty { Text(problem).font(.callout).foregroundStyle(.orange) }

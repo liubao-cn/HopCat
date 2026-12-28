@@ -20,10 +20,10 @@ struct Trip {
 extension Brain {
     public var walking: Bool { if case .walk = trip?.step, mode == .roam { return true }; return false }
     public var napping: Bool { if case .nap = trip?.step, mode == .roam { return true }; return false }
-    var inCorner: Bool { if case .corner = trip?.step, mode == .roam { return true }; return false }
+    var inCorner: Bool { if case .corner = trip?.step, mode == .roam { return true }; return walled }
     private var leaping: Bool { if case .leap = trip?.step { return true }; return false }
     /// 离开了程序坞，在窗口边上或屏幕另一边
-    public var outside: Bool { mode == .roam && trip?.onDock != true || racing }
+    public var outside: Bool { mode == .roam && trip?.onDock != true || racing || mode == .loose }
     var browsing: Bool { if case .browse = trip?.step, mode == .roam { return true }; return false }
     var reaching: Bool { if case .look(.reach) = trip?.step, mode == .roam { return true }; return false }
     var settledOnLedge: Bool { switch trip?.step { case .walk, .look, .nap: mode == .roam; default: false } }
@@ -41,6 +41,7 @@ extension Brain {
     private func depth(_ l: Ledge) -> CGFloat { l.inside ? -(l.y - dock.menuBar + 6) : 106 * scale }
     /// 爬上来、躲下去时只画露出来的部分
     var ledgeClip: CGRect? {
+        if mode == .loose, let l = loose, l.step == .climb || l.step == .duck, let e = l.ledge { let s = yard.screen; return e.inside ? CGRect(x: s.minX, y: yard.menuBar, width: s.width, height: s.maxY - yard.menuBar) : CGRect(x: s.minX, y: s.minY, width: s.width, height: e.y - s.minY) }
         guard mode == .roam, let l = trip?.ledge, feet.y != l.y else { return nil }
         switch trip!.step { case .climb, .duck: break; default: return nil }
         let s = dock.screen; return l.inside ? CGRect(x: s.minX, y: dock.menuBar, width: s.width, height: s.maxY - dock.menuBar) : CGRect(x: s.minX, y: s.minY, width: s.width, height: l.y - s.minY)

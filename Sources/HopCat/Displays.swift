@@ -14,6 +14,13 @@ enum Displays {
         return (s.0, s.1.minY, s.1)
     }
 
+    /// 屏幕的编号，拔了再插也还认得
+    static func id(of frame: CGRect) -> String {
+        guard let s = NSScreen.screens.first(where: { flip($0.frame) == frame }), let n = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID, let u = CGDisplayCreateUUIDFromDisplayID(n)?.takeRetainedValue() else { return "" }
+        return CFUUIDCreateString(nil, u) as String
+    }
+    static func frame(of id: String) -> CGRect? { NSScreen.screens.map { flip($0.frame) }.first { Self.id(of: $0) == id } }
+
     /// 这块屏幕上有没有铺满整屏的软件窗口（看电影、放幻灯片）
     static func coveredByFullscreen(_ screen: CGRect) -> Bool {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []

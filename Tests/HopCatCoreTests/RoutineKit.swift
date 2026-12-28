@@ -8,4 +8,6 @@ enum Clock {
     static func fresh() -> Routine { Routine(calendar: zone) }
     /// 存下来再读回来
     static func reopened(_ r: Routine) -> Routine { Routine(saved: r.saved, calendar: zone) }
+    static func reopened(_ s: Shelf) -> Shelf { Shelf(saved: s.saved, calendar: zone) }
+    static func day(_ y: Int, _ m: Int, _ d: Int) -> Date { zone.date(from: DateComponents(year: y, month: m, day: d, hour: 10))! }
 }
