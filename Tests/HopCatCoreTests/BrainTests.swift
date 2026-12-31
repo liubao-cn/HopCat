@@ -42,6 +42,32 @@ import Testing
         r.stay(8, 1); r.run(0.12) { r.go(8 + smooth($0 / 0.12)) }; #expect(r.settle(9) < 1)
     }
 
+    /// 程序坞的各种大小和放大程度：平时一格多大、放大到多大
+    private static let looks: [(CGFloat, CGFloat)] = [(30, 30), (38, 56), (45, 56), (45, 45), (64, 128), (80, 90)]
+    @Test("图标放大后，鼠标划过放大出来的那一截也照样跟着，不跟丢；程序坞多大、放大多少都一样", arguments: Side.allCases) func magnified(side: Side) {
+        for (cell, big) in Self.looks where !side.sideways || cell * 12 < 900 { for part in [0.25, 0.7, 0.97] as [CGFloat] { for speed in [500, 1600, 3200] as [CGFloat] {
+            let r = Rig(side, icons: 12), b = r.brain; r.sim.cell = cell; r.sim.big = big / cell; b.temperLock = .calm; r.run(0.3); r.go(1); r.run(0.7)
+            func at(_ a: CGFloat) -> CGPoint { let s = r.sim.state(), i = s.icons[s.nearest(a)!]; return s.point(a, max(s.edge, i.outer) * part) }
+            let from = r.sim.rest(1), to = r.sim.rest(10); r.pointer = at(from); r.run(0.2); var lost = 0; r.run((to - from) / speed) { t in r.pointer = at(from + speed * t); if b.hovered == nil { lost += 1 } }; r.run(1.4) { _ in r.pointer = at(to); if b.hovered == nil { lost += 1 } }
+            #expect(lost == 0 && r.sitting && b.current == 10, "一格 \(cell) 放大到 \(big)，高度 \(part)，速度 \(speed)：跟丢 \(lost) 帧，停在 \(b.mode)/\(b.current)")
+        } } }
+    }
+    @Test("程序坞多大、放大多少、小猫多大，落点都在名字气泡顶上正中，不挡图标和名字", arguments: Side.allCases) func landsAnySize(side: Side) {
+        for (cell, big) in Self.looks where !side.sideways || cell * 12 < 900 { for size in [36, 60, 76] as [CGFloat] {
+            let r = Rig(side, icons: 12), b = r.brain; r.sim.cell = cell; r.sim.big = big / cell; b.size = size; b.temperLock = .calm; r.run(0.4)
+            for i in [0, 5, 11] { r.stay(CGFloat(i), 1.1); let s = r.sim.state(), label = b.systemLabel(i), icon = s.icons[i]; #expect(r.sitting && b.current == i && abs(b.feet.y - label.minY) < 2, "一格 \(cell) 放大到 \(big) 小猫 \(size)：第 \(i) 个 \(b.mode)"); #expect(side.sideways ? abs(label.midY - icon.along) < 1 && (side == .left ? label.minX - s.screen.minX : s.screen.maxX - label.maxX) >= icon.outer : abs(b.feet.x - icon.along) < 1 && s.screen.maxY - label.maxY >= icon.outer) }
+        } }
+    }
+    @Test("鼠标从放大的图标上往外走远了，马上不算在程序坞上", arguments: Side.allCases) func leavesUp(side: Side) {
+        let r = Rig(side), b = r.brain; r.stay(6, 1); let s = r.sim.state(), a = r.sim.rest(6); r.pointer = s.point(a, s.icons[6].outer + 60); r.tick(); r.tick(); #expect(b.hovered == nil)
+    }
+    @Test("程序坞变短、变窄、变厚以后，躲着的小猫马上挪回程序坞后面，不会露在外面", arguments: Side.allCases) func shrinks(side: Side) {
+        for end in [0, 21] as [CGFloat] {
+            let r = Rig(side, icons: 22), b = r.brain; r.stay(end, 0.9); r.leave(); r.run(2); r.sim.names.removeLast(5); var jump: CGFloat = 0, was = b.along; r.run(0.7) { _ in jump = max(jump, abs(b.along - was)); was = b.along }
+            #expect(b.along >= b.innerStart - 0.5 && b.along <= b.innerEnd + 0.5, "\(side) \(b.along) 应在 \(b.innerStart)…\(b.innerEnd)"); #expect(jump < 12, "是走过去的，不是闪过去的：\(jump)"); #expect(b.mode == .hide)
+        }
+        let r = Rig(side), b = r.brain; r.run(2); r.sim.cell = 26; r.run(1); let s = r.sim.state(); #expect(abs(b.hideout.edge - s.edge) < 0.5 && b.along >= b.innerStart - 0.5 && b.along <= b.innerEnd + 0.5); r.stay(3, 1); #expect(r.sitting)
+    }
     @Test("划得快会冲刺，急停会打滑，慢慢挑只跳不冲") func gaits() {
         let r = Rig(.left), b = r.brain; b.temperLock = .calm; r.stay(2, 1)
         var seen = Set<Mode>(); r.run(4) { r.go(2 + $0 * 1.8); seen.insert(b.mode) }

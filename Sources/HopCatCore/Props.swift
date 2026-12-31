@@ -74,6 +74,18 @@ enum Props {
         g.setLineCap(.round); for (x, f) in hits where f > 0.12 { for (w1, c) in [(4.2, CGColor(gray: 1, alpha: 0.95 * f)), (2, Tint(0xf0643c).cg(f))] as [(CGFloat, CGColor)] { g.setStrokeColor(c); g.setLineWidth(w1); for a in [-2.75, -0.39] as [CGFloat] { let r: CGFloat = 11.5 + (1 - f) * 4; for d in [-0.32, 0.32] as [CGFloat] { g.move(to: CGPoint(x: x + cos(a + d) * r, y: -3 + sin(a + d) * r)); g.addLine(to: CGPoint(x: x + cos(a + d) * (r + 5), y: -3 + sin(a + d) * (r + 5))) } }; g.strokePath() } }
     }
 
+    /// 放大镜：镜片正中在 `at`，柄伸到 `hand`；镜片里是那只眼睛，放大了一圈。`k` 是小猫的大小
+    static func lens(_ g: CGContext, _ at: CGPoint, _ hand: CGPoint, _ k: CGFloat, _ b: Breed, look: CGPoint, blink: CGFloat) {
+        g.saveGState(); defer { g.restoreGState() }; g.setLineCap(.round); let r = 15 * k, a = atan2(hand.y - at.y, hand.x - at.x), rim = CGPoint(x: at.x + cos(a) * r, y: at.y + sin(a) * r), ring = CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2)
+        for (w, c) in [(11, CGColor(gray: 1, alpha: 0.95)), (6.8, edge.cg()), (3.6, Tint(0xc98548).cg())] as [(CGFloat, CGColor)] { g.setStrokeColor(c); g.setLineWidth(w * k); g.move(to: rim); g.addLine(to: hand); g.strokePath() }
+        g.setStrokeColor(CGColor(gray: 1, alpha: 0.95)); g.setLineWidth(9 * k); g.strokeEllipse(in: ring)
+        g.saveGState(); g.addEllipse(in: ring); g.clip(); g.setFillColor((b.mask ?? b.base).cg()); g.fill(ring); g.setFillColor(Tint(0xdff1fb).cg(0.45)); g.fill(ring)
+        g.translateBy(x: at.x, y: at.y); g.scaleBy(x: k, y: k * max(blink, 0.08)); g.setFillColor(b.eye.cg()); g.fillEllipse(in: CGRect(x: -11.4, y: -12.4, width: 22.8, height: 24.8)); g.setFillColor(Tint(0x15131a).cg()); g.fillEllipse(in: CGRect(x: look.x * 3 - 7.6, y: look.y * 3 - 9.4, width: 15.2, height: 18.8))
+        g.setFillColor(CGColor(gray: 1, alpha: 1)); g.fillEllipse(in: CGRect(x: look.x * 3 - 6, y: look.y * 3 - 7.6, width: 6, height: 6)); g.setFillColor(CGColor(gray: 1, alpha: 0.7)); g.fillEllipse(in: CGRect(x: look.x * 3 + 1.4, y: look.y * 3 + 3, width: 3, height: 3)); g.restoreGState()
+        g.setStrokeColor(edge.cg()); g.setLineWidth(5 * k); g.strokeEllipse(in: ring); g.setStrokeColor(Tint(0xffd45c).cg()); g.setLineWidth(2.4 * k); g.strokeEllipse(in: ring)
+        g.setStrokeColor(CGColor(gray: 1, alpha: 0.8)); g.setLineWidth(2 * k); g.addArc(center: at, radius: r * 0.74, startAngle: -2.5, endAngle: -1.7, clockwise: false); g.strokePath()
+    }
+
     /// 逗猫棒：鼠标是棒子尖，一截线吊着羽毛
     static func wand(_ g: CGContext, _ hand: CGPoint, _ f: CGPoint) {
         g.saveGState(); defer { g.restoreGState() }; g.setLineCap(.round); g.setLineJoin(.round)

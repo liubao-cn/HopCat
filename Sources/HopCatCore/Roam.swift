@@ -20,7 +20,7 @@ struct Trip {
 extension Brain {
     public var walking: Bool { if case .walk = trip?.step, mode == .roam { return true }; return false }
     public var napping: Bool { if case .nap = trip?.step, mode == .roam { return true }; return false }
-    var inCorner: Bool { if case .corner = trip?.step, mode == .roam { return true }; return walled }
+    var inCorner: Bool { if case .corner = trip?.step, mode == .roam { return true }; return walled || peeping }
     private var leaping: Bool { if case .leap = trip?.step { return true }; return false }
     /// 离开了程序坞，在窗口边上或屏幕另一边
     public var outside: Bool { mode == .roam && trip?.onDock != true || racing || mode == .loose }
@@ -35,7 +35,7 @@ extension Brain {
     var mayRoam: Bool { roamsOn && free && !holdOn && !hovering && queue.isEmpty && !wantSwing && wanted == nil }
     /// 逛到一半饿了、想上厕所了：先回家办正事
     var called: Bool { hungry || urge != nil }
-    var wantTrip: Bool { mayRoam && !called && (trip != nil || (!reducedMotion && dock.visible && tours < 2 && (!ledges.isEmpty || dock.icons.count > 3))) }
+    var wantTrip: Bool { mayRoam && !called && (trip != nil || (!reducedMotion && dock.handy && tours < 2 && (!ledges.isEmpty || dock.visible && dock.icons.count > 3))) }
     private var strollSpeed: CGFloat { 52 * size / 46 * (temperID == .lazy ? 0.7 : temperID == .hyper ? 1.4 : 1) }
     /// 完全藏到窗口后面时，脚要往下（或往菜单栏里）挪多少
     private func depth(_ l: Ledge) -> CGFloat { l.inside ? -(l.y - dock.menuBar + 6) : 106 * scale }
@@ -51,7 +51,7 @@ extension Brain {
 
     /// 还在程序坞后面：多探出来一点，左右看看，没人就缩回去、换个地方冒出来
     func sneakOut(_ dt: CGFloat) {
-        if trip == nil { trip = Trip(); trip!.stops = 3 + Int(random() * 3); trip!.icons = dock.icons.count > 3 ? 2 + Int(random() * 2) : 0; tours += 1 }
+        if trip == nil { trip = Trip(); trip!.stops = 3 + Int(random() * 3); trip!.icons = dock.visible && dock.icons.count > 3 ? 2 + Int(random() * 2) : 0; tours += 1 }
         trip!.t += dt; quiet = 0
         if trip!.t < 1.6 { peek += (1.42 - peek) * ease(dt, 0.18); return }
         if trip!.icons > 0, let id = nextIcon() { return stepOut(to: id) }

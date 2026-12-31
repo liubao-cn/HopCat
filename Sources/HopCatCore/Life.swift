@@ -2,8 +2,8 @@ import CoreGraphics
 
 /// 吃喝拉撒和撒欢
 public enum Act: String, CaseIterable, Sendable {
-    case eat, roll, tantrum, pee, poop, race
-    public var name: String { switch self { case .eat: "吃饭"; case .roll: "打滚"; case .tantrum: "撒泼"; case .pee: "嘘嘘"; case .poop: "拉臭臭"; case .race: "跑酷" } }
+    case eat, roll, tantrum, pee, poop, race, hello, blanket
+    public var name: String { switch self { case .eat: "吃饭"; case .roll: "打滚"; case .tantrum: "撒泼"; case .pee: "嘘嘘"; case .poop: "拉臭臭"; case .race: "跑酷"; case .hello: "迎接你"; case .blanket: "盖毯子陪你" } }
 }
 /// 做完了什么，记进今天的足迹
 public enum Deed: Equatable, Sendable { case ate(fed: Bool), rolled, tantrum, peed, pooped, raced }
@@ -16,7 +16,7 @@ public enum Spot: Sendable { case bowl, gift, cat, swing }
 /// 它脚下垫的东西，和上面的摆设
 struct Mat {
     enum Kind { case plate, tray, cushion, rug }
-    let kind: Kind, at: CGPoint, width: CGFloat, way: CGFloat   // way：它朝哪边
+    let kind: Kind; var at: CGPoint; let width: CGFloat, way: CGFloat   // way：它朝哪边
     var shown: CGFloat = 0, leaving = false
     /// 碗里还剩多少粮；没摆碗就是空
     var bowl: CGFloat?
@@ -39,16 +39,19 @@ struct Life {
     var love: CGFloat = 0, rising: CGFloat = 0, staged = false
     var legs: [Leg] = [], leg = 0, u: CGFloat = 0
     var vanish = false
+    /// 盖着毯子陪多久
+    var stay: CGFloat = 180
 }
 
 // MARK: - 什么时候做什么
 extension Brain {
     /// 点名要看它做某件事。不怕你动，做完才停
-    public func perform(_ a: Act) { wanted = a }
+    public func perform(_ a: Act) { if a == .blanket { tuckLeft = 0; if life?.act == .blanket { return } }; wanted = a }
     public func feed() { guard mode == .hide else { return }; wanted = .eat }
     public func takeDeeds() -> [Deed] { defer { deeds.removeAll() }; return deeds }
     public func takeCues() -> [Sound] { defer { cues.removeAll() }; return cues }
-    func cue(_ c: Cue, _ touched: Bool) { cues.append(Sound(cue: c, touched: touched)) }
+    /// Siri 开着时一声不出，免得叫声被它听进去
+    func cue(_ c: Cue, _ touched: Bool) { guard !atSiri else { return }; cues.append(Sound(cue: c, touched: touched)) }
 
     public var holdsBowl: Bool { mode == .hide && hungry && trip == nil && present == nil }
     public var racing: Bool { mode == .life && life?.act == .race }
@@ -61,7 +64,7 @@ extension Brain {
 
     /// 没人的时候要办的事：饿久了先闹一场再自己吃，然后才是上厕所
     var urge: Act? {
-        guard dock.visible else { return nil }
+        guard dock.handy else { return nil }
         if hungry { return hungryFor < 300 ? nil : fussed || reducedMotion ? .eat : .tantrum }
         return reducedMotion ? nil : need
     }
@@ -83,10 +86,10 @@ extension Brain {
     /// 摆好垫子，跳上去开始
     func settle(_ a: Act, asked: Bool) {
         dropBubble(); if mode == .hide { feet = hiddenBody(peek); tilt = 0 }
-        var m = place(a == .roll ? .cushion : a == .pee || a == .poop ? .tray : .plate); if a == .eat || a == .tantrum { m.bowl = 0 }
-        mat = m; life = Life(act: a, asked: asked); if a == .tantrum { fussed = true }; if a == .roll, asked, pet < 0.3 { life!.staged = true }
-        let x = m.at.x + m.way * (a == .roll ? 0 : a == .pee || a == .poop ? 0.12 : -0.22) * size
-        jump(0.26, height: 0.8, clip: mode == .hide, to: { CGPoint(x: x, y: m.at.y) }, end: { [unowned self] in setMode(.life); facing = m.way; tilt = 0; pitch = 0; squashV += 5 })
+        let flat = [.roll, .hello, .blanket].contains(a); var m = place(flat ? .cushion : a == .pee || a == .poop ? .tray : .plate); if a == .eat || a == .tantrum { m.bowl = 0 }
+        mat = m; life = Life(act: a, asked: asked); if a == .blanket, tuckLeft > 0 { life!.stay = tuckLeft; life!.n = 1; tuckLeft = 0 }; if a == .tantrum { fussed = true }; if a == .roll, asked, pet < 0.3 { life!.staged = true }
+        let dx = m.way * (flat ? 0 : a == .pee || a == .poop ? 0.12 : -0.22) * size
+        jump(0.26, height: 0.8, clip: mode == .hide, to: { [unowned self] in let q = mat?.at ?? m.at; return CGPoint(x: q.x + dx, y: q.y) }, end: { [unowned self] in setMode(.life); facing = m.way; tilt = 0; pitch = 0; squashV += 5 })
     }
     func place(_ kind: Mat.Kind) -> Mat {
         let s = dock.screen, w = (kind == .cushion ? 1.5 : kind == .rug ? 2.4 : 1.62) * size, thick = 17 * scale, way: CGFloat = dock.side.sideways ? dock.side.out : facing; var a = along, out = dock.edge + 8 + w / 2
@@ -96,7 +99,7 @@ extension Brain {
     }
 
     /// 手里的事全放下，东西收走
-    func tidy() { life = nil; errand = nil; loose = nil; duet = nil; guest = nil; mat?.leaving = true; spin = 0 }
+    func tidy() { life = nil; errand = nil; loose = nil; duet = nil; guest = nil; mat?.leaving = true; spin = 0; visit = nil; lens = 0; shrink = 1; skidding = false; blanket = 0 }
     private func leave() { tidy(); goHide() }
     /// 到点做一次
     private func at(_ when: CGFloat, _ k: Int, _ run: () -> Void) { guard let l = life, l.n == k, l.t >= when else { return }; life!.n += 1; run() }
@@ -104,7 +107,7 @@ extension Brain {
     func live(_ dt: CGFloat) {
         guard let l = life else { return goHome() }
         if let j = hovered {   // 你在用程序坞：放下手里的事，先跟你
-            if l.act == .eat, l.t > 0.9 { hungry = false; deeds.append(.ate(fed: l.asked)) }
+            if l.act == .eat, l.t > 0.9 { hungry = false; deeds.append(.ate(fed: l.asked)) }; if l.act == .blanket, l.stay - l.t > 20 { tuckLeft = l.stay - l.t }
             let far = l.act == .race && abs(dock.normal(feet) - dock.edge) > 160; tidy(); fade = 1; pitch = 0; along = clamp(dock.along(feet), innerStart, innerEnd)
             if far { goHome(); shy = 0 } else { tilt = 0; hop(to: j) }; return
         }
@@ -116,6 +119,8 @@ extension Brain {
         case .roll: roll(dt)
         case .pee, .poop: relieve(dt)
         case .race: race(dt)
+        case .hello: greet()
+        case .blanket: keepCompany(dt)
         }
     }
 
@@ -124,6 +129,21 @@ extension Brain {
         let flat = clamp(-spin / .pi, 0, 1), x = m.at.x + m.way * lerp(life!.act == .roll ? 0 : -0.22, 0.09, flat) * size
         feet.x += (x - feet.x) * ease(dt, 0.06); feet.y = m.at.y - (flat > 0.8 ? abs(spin + .pi) * 34 * scale : 0)
     }
+
+    // MARK: 迎接你、盖着毯子陪你
+    private func greet() {
+        at(1.5, 0) { say(greeting, 1.9); cue(.hi, false); happy = 1.6; let h = head; effects.append(.heart(CGPoint(x: h.x + 20 * scale, y: h.y - 30 * scale))) }; at(3.5, 1) { leave() }
+    }
+    /// 已经裹好毯子，不怎么动了
+    var tucked: Bool { mode == .life && life?.act == .blanket && blanket == 1 }
+    private func keepCompany(_ dt: CGFloat) {
+        let t = life!.t, end = life!.stay + 0.5; quiet += dt; act += dt; at(0.7, 0) { say("我陪你", 2) }; blanket = min(clamp((t - 1.7) / 0.5, 0, 1), clamp((end - t) / 0.4, 0, 1)); if tucked { snore() }
+        if t >= end { leave() } else if !queue.isEmpty, !holdOn { pause() }   // 来消息了：先去报信
+    }
+    /// 有事先走开，办完再回来接着陪
+    private func pause() { let left = life!.stay - life!.t; leave(); tuckLeft = left > 20 ? left : 0 }
+    /// 你要点它身子底下的东西：迎接和陪着的时候马上让开
+    public func makeWay(for p: CGPoint) { if mode == .life, let a = life?.act, a == .hello || a == .blanket, abs(p.x - feet.x) < 0.8 * size + 6, p.y > feet.y - 1.1 * size, p.y < feet.y + 0.25 * size { leave() } }
 
     // MARK: 吃饭
     private var bowlAt: CGPoint { guard let m = mat else { return feet }; return CGPoint(x: m.at.x + m.way * 0.4 * size, y: m.at.y) }

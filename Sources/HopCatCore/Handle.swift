@@ -55,13 +55,16 @@ extension Brain {
         switch mode {
         case .swing: guard let p = swingPivot else { return nil }; r = CGRect(x: p.x - w / 2, y: p.y + swingRope + 14 * k + 8, width: w, height: 26); on *= clamp(swingOut, 0, 1); if !s.contains(p) { return (said, r, on) }
         case .hide: r = dock.side == .left ? CGRect(x: h.x + 40 * k + 8, y: h.y - 13, width: w, height: 26) : dock.side == .right ? CGRect(x: h.x - 40 * k - 8 - w, y: h.y - 13, width: w, height: 26) : CGRect(x: h.x - w / 2, y: h.y - 44 * k - 34, width: w, height: 26)
-        case .meet: r = CGRect(x: h.x - w / 2, y: h.y - 44 * k - 34, width: w, height: 26)
+        case .meet, .life: r = CGRect(x: h.x - w / 2, y: h.y - 44 * k - 34, width: w, height: 26)
+        case .visit:
+            guard let v = visit else { return nil }; if atSiri { r = CGRect(x: hideout.side == .right ? h.x - 40 * k - 8 - w : h.x + 40 * k + 8, y: h.y - 13, width: w, height: 26); on *= clamp((peek - 0.6) / 0.3, 0, 1) } else { r = CGRect(x: h.x - w / 2, y: h.y - 44 * k - 34, width: w, height: 26) }
+            r.origin.x = clamp(r.minX, v.screen.minX + 4, max(v.screen.minX + 4, v.screen.maxX - w - 4)); r.origin.y = clamp(r.minY, v.screen.minY + 4, v.screen.maxY - 30); return (said, r, on)
         default: return nil
         }
         r.origin.x = clamp(r.minX, s.minX + 4, max(s.minX + 4, s.maxX - w - 4)); r.origin.y = clamp(r.minY, s.minY + 4, s.maxY - 30); return (said, r, on)
     }
     /// 气泡的小尖角朝哪边
-    public var bubbleTail: Side? { mode == .swing ? nil : mode == .meet ? .bottom : dock.side }
+    public var bubbleTail: Side? { mode == .swing ? nil : atSiri ? hideout.side : [.meet, .life, .visit].contains(mode) ? .bottom : dock.side }
 
     // MARK: 礼物
     /// 叼着一件礼物探头
@@ -102,7 +105,7 @@ extension Brain {
 
     /// 每帧顺带照看的零碎：垫子收放、停留了多久、秋千还留不留
     func tend(_ dt: CGFloat) {
-        tap(dt); swat = max(0, swat - dt)
+        comfortLeft = max(0, comfortLeft - dt); waiting = max(0, waiting - dt); calling = max(0, calling - dt); sliding = max(0, sliding - dt); tap(dt); swat = max(0, swat - dt)
         if var m = mat { m.shown = clamp(m.shown + (m.leaving ? -dt / 0.12 : dt / 0.16), 0, 1); mat = m.leaving && m.shown <= 0 ? nil : m }
         if hungry { if hungryFor < 1, hungryFor + dt >= 1 { cue(.hungry, false) }; hungryFor += dt }; saidLeft = max(0, saidLeft - dt); swingHold = max(0, swingHold - dt); if mode != .hide || !purring { bliss = max(0, bliss - dt) }
         let on = pointer.map(onIt) ?? false; linger = on ? linger + dt : 0

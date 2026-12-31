@@ -13,8 +13,11 @@ enum Lookout {
     static var busy: Bool {
         var d: Unmanaged<CFDictionary>?
         if IOPMCopyAssertionsStatus(&d) == kIOReturnSuccess, let s = d?.takeRetainedValue() as? [String: Int], (s[kIOPMAssertPreventUserIdleDisplaySleep] ?? 0) + (s[kIOPMAssertionTypeNoDisplaySleep] ?? 0) > 0 { return true }
-        return MusicWatcher.processes().contains { MusicWatcher.number($0, kAudioProcessPropertyIsRunningInput) == 1 && MusicWatcher.number($0, kAudioProcessPropertyPID).flatMap { NSRunningApplication(processIdentifier: $0) } != nil }
+        return meeting
     }
+    /// 有软件在用麦克风。Siri 自己听你说话不算，它不是普通软件
+    static var meeting: Bool { MusicWatcher.processes().contains { MusicWatcher.number($0, kAudioProcessPropertyIsRunningInput) == 1 && MusicWatcher.number($0, kAudioProcessPropertyPID).flatMap { NSRunningApplication(processIdentifier: $0) } != nil } }
+    static var locked: Bool { (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false }
     /// 屏幕上的窗口，从前到后。只取位置和软件名，不读标题和内容
     static func windows() -> [WindowBox] {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -35,7 +38,7 @@ enum Lookout {
         let s = Displays.screen(at: at ?? CGPoint(x: d.screen.midX, y: d.screen.midY)); return Yard(id: Displays.id(of: s.frame), screen: s.frame, menuBar: s.menuBar, windows: all, keepOut: s.frame == d.screen ? keepOut(d) : .zero)
     }
     private static func keepOut(_ d: DockState) -> CGRect {
-        guard d.visible else { return .zero }; let s = d.screen, e = d.edge + 34
+        guard d.visible || d.autohide else { return .zero }; let s = d.screen, e = max(d.edge, d.full) + 34   // 自动隐藏的也让开，免得它滑出来盖住小猫
         return d.side == .left ? CGRect(x: s.minX, y: s.minY, width: e, height: s.height) : d.side == .right ? CGRect(x: s.maxX - e, y: s.minY, width: e, height: s.height) : CGRect(x: s.minX, y: s.maxY - e, width: s.width, height: e)
     }
     /// 你一共敲过多少下键盘。系统半秒才更新一次，没有权限时才靠它

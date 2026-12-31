@@ -18,11 +18,12 @@ public enum Scene {
         case .hide: peeking(g, b)
         case .roam where b.inCorner: peeking(g, b)
         case .loose where b.walled: peeking(g, b)
+        case .visit where b.peeping: peeking(g, b)
         case .swing: swinging(g, b)
         default:
             if b.clipped || b.mode == .meet || b.loose?.emerging == true { clipBehindDock(g, b) }
-            if let r = b.ledgeClip { g.clip(to: r) }
-            if b.mode == .dash, abs(b.speed) > 900 { speedLines(g, b) }
+            if let r = b.ledgeClip ?? b.visitClip { g.clip(to: r) }
+            if b.mode == .dash, abs(b.speed) > 900 { speedLines(g, b) }; if b.mode == .visit, abs(b.speed) > 900 { whoosh(g, b) }
             if b.grounded { if b.leg?.inside == true { let s = b.dock.screen; g.clip(to: CGRect(x: s.minX, y: b.dock.menuBar, width: s.width, height: s.height)) }; streaks(g, b) }
             body(g, b)
             if b.mode == .dizzy { let h = b.head, k = b.scale; for i in 0..<3 { let a = b.time * 5 + CGFloat(i) * tau / 3; CatArt.star(g, CGPoint(x: h.x + cos(a) * 25 * k, y: h.y - 33 * k + sin(a) * 7 * k), 8.5 * k, b.time * 2) } }
@@ -53,7 +54,11 @@ public enum Scene {
         if let gift = b.holding { g.translateBy(x: b.pose[.lookX] * 9, y: 27); g.scaleBy(x: 0.92, y: 0.92); GiftArt.draw(g, gift) }
         g.restoreGState()
         guard b.peek > 0.62 else { return }
-        for d in side == .bottom ? [-21, 21] : [27, 42] as [CGFloat] { CatArt.paw(g, b.breed, side.point(in: h.screen, h.along + d * k, h.edge - 1.5 * k), side.wallAngle, k) }   // 两只爪子扒着边
+        for d in side == .bottom ? (b.lens > 0 ? [-21] : [-21, 21]) : [27, 42] as [CGFloat] { CatArt.paw(g, b.breed, side.point(in: h.screen, h.along + d * k, h.edge - 1.5 * k), side.wallAngle, k) }   // 两只爪子扒着边
+        if b.lens > 0 {   // 另一只爪子举着放大镜，凑到眼睛前面
+            let u = smooth(b.lens), hand = CGPoint(x: h.along + lerp(21, 40, u) * k, y: p.y + lerp(36, 27, u) * k), eye = CGPoint(x: lerp(hand.x + 6 * k, p.x + 9 * k, u), y: lerp(hand.y - 22 * k, p.y + 4 * k, u))
+            Props.lens(g, eye, hand, k, b.breed, look: CGPoint(x: -b.pose[.lookX], y: b.pose[.lookY]), blink: b.pose[.eyeOpen]); CatArt.paw(g, b.breed, hand, 0, k)
+        }
     }
 
     // MARK: 陪你打字
@@ -66,6 +71,12 @@ public enum Scene {
         g.saveGState(); g.translateBy(x: 0, y: -14); Props.keyboard(g, 102, [(TypeArt.paw(-1, 0).x, b.tapSide ? b.hit : 0), (TypeArt.paw(1, 0).x, b.tapSide ? 0 : b.hit)]); g.restoreGState()
         for (s, up) in [(-1, b.paws.0), (1, b.paws.1)] as [(CGFloat, CGFloat)] { CatArt.paw(g, b.breed, TypeArt.paw(s, up), 0, TypeArt.pawScale) }
         g.restoreGState()
+    }
+
+    private static func napping(_ g: CGContext, _ b: Brain, turn: CGFloat) {
+        let k = b.scale; g.saveGState(); g.translateBy(x: b.feet.x, y: b.feet.y); g.scaleBy(x: k * max(turn, 0.02), y: k)
+        g.saveGState(); g.translateBy(x: NapArt.head.x, y: NapArt.head.y); CatArt.draw(g, b.pose, b.breed, look(b), headOnly: true, under: NapArt.body(g, b.breed, time: b.time, breathe: b.blanket < 1)); g.restoreGState()
+        for s in [-1, 1] as [CGFloat] { CatArt.paw(g, b.breed, CGPoint(x: s * 13, y: -5), 0, 0.92) }; g.restoreGState()
     }
 
     private static func swinging(_ g: CGContext, _ b: Brain) {
@@ -100,6 +111,12 @@ public enum Scene {
         for (h, q) in [(12, 0.9), (24, 1.2), (36, 0.8)] as [(CGFloat, CGFloat)] { g.move(to: b.dock.point(b.along - s * 44 * k, n + h * k)); g.addLine(to: b.dock.point(b.along - s * (44 * k + long * q), n + h * k)); g.strokePath() }
     }
 
+    /// 沿着切换栏冲刺时身后的风
+    private static func whoosh(_ g: CGContext, _ b: Brain) {
+        let s: CGFloat = b.speed < 0 ? -1 : 1, long = min(80, abs(b.speed) * 0.035), k = b.scale; g.setStrokeColor(CGColor(gray: 1, alpha: 0.8)); g.setLineCap(.round); g.setLineWidth(2)
+        for (h, q) in [(14, 0.9), (28, 1.2), (42, 0.8)] as [(CGFloat, CGFloat)] { let x = b.feet.x - s * 46 * k; g.move(to: CGPoint(x: x, y: b.feet.y - h * k)); g.addLine(to: CGPoint(x: x - s * long * q, y: b.feet.y - h * k)); g.strokePath() }
+    }
+
     /// 跑酷时身后的风：跟着身子的朝向走，地上、墙上都对
     private static func streaks(_ g: CGContext, _ b: Brain) {
         let k = b.scale; g.saveGState(); g.translateBy(x: b.feet.x, y: b.feet.y); g.rotate(by: b.tilt); g.scaleBy(x: k * b.facing, y: k); g.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.8)); g.setLineCap(.round); g.setLineWidth(4)
@@ -109,9 +126,10 @@ public enum Scene {
 
     private static func body(_ g: CGContext, _ b: Brain) {
         if b.parked, b.desk > 0.5 { return typing(g, b, at: b.deskPlace, head: b.head, tilt: 0, turn: b.desk * 2 - 1) }   // 转过身来，趴到键盘后面
+        if b.blanket > 0.5 { return napping(g, b, turn: b.blanket * 2 - 1) }   // 转过身来趴下，披上毯子
         guard abs(b.turn) > 0.06 else { return }
-        let k = b.scale, st = b.mode == .dash ? min(0.34, abs(b.speed) / 6500) : b.grounded ? (b.leg?.inside == true ? 0.42 : 0.2) : 0
-        g.saveGState(); g.setAlpha(b.fade); g.translateBy(x: b.feet.x, y: b.feet.y); g.rotate(by: b.tilt); g.scaleBy(x: k * b.turn * (b.parked ? max(1 - b.desk * 2, 0.02) : 1) * (1 + b.squash * 0.55) * (1 + st), y: k * (1 - b.squash) * (1 - st * 0.42))
+        let k = b.scale * b.shrink, st = b.mode == .dash || b.mode == .visit ? min(0.34, abs(b.speed) / 6500) : b.grounded ? (b.leg?.inside == true ? 0.42 : 0.2) : 0
+        g.saveGState(); g.setAlpha(b.fade); g.translateBy(x: b.feet.x, y: b.feet.y); g.rotate(by: b.tilt); g.scaleBy(x: k * b.turn * max(1 - max(b.parked ? b.desk : 0, b.blanket) * 2, 0.02) * (1 + b.squash * 0.55) * (1 + st), y: k * (1 - b.squash) * (1 - st * 0.42))
         if b.pitch != 0 || b.spin != 0 { g.translateBy(x: 0, y: -32); g.rotate(by: b.pitch + b.spin); g.translateBy(x: 0, y: 32) }
         var p = b.pose; if b.mode == .perch || b.parked { p[.hdy] += b.nod }
         CatArt.draw(g, p, b.breed, look(b)); g.restoreGState()

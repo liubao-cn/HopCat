@@ -59,9 +59,9 @@ extension Brain {
     /// 坐着的窗口正被你拖着跑
     public var windy: Bool { looseStep == .stay && loose.map { hypot($0.wind.dx, $0.wind.dy) > 90 } ?? false }
     /// 离开程序坞时画面铺到哪块屏幕
-    public var field: CGRect { mode == .loose ? yard.screen : dock.screen }
+    public var field: CGRect { mode == .loose ? yard.screen : visit?.screen ?? dock.screen }
     /// 正在往窗口、程序坞后面躲
-    private var onDockScreen: Bool { dock.visible && yard.screen == dock.screen }
+    private var onDockScreen: Bool { dock.handy && yard.screen == dock.screen }
     /// 屏幕底边能站的范围，让开竖着的程序坞
     var ground: (from: CGFloat, to: CGFloat) {
         let s = yard.screen, pad = 26 * scale, d = dock.edge + pad; return (s.minX + (onDockScreen && dock.side == .left ? d : pad), s.maxX - (onDockScreen && dock.side == .right ? d : pad))
@@ -136,7 +136,7 @@ extension Brain {
 
     // MARK: 待在你放的地方
     /// 有事要离开：报信、荡秋千、吃饭、送礼物、你点名、没人时出去逛、你叫它搬回去
-    private var needed: Bool { !queue.isEmpty && !holdOn || wantSwing || wanted != nil || hungry || present != nil || leaving != nil && !dock.visible || mayRoam && (urge != nil || wantTrip) || nest == nil }
+    private var needed: Bool { !queue.isEmpty && !holdOn || wantSwing || wanted != nil || hungry || present != nil || leaving != nil && !dock.handy || mayRoam && (urge != nil || wantTrip) || nest == nil }
     private func stay(_ dt: CGFloat) {
         loose!.t += dt; loose!.rode += dt; act += dt; let p = loose!.push, e = ease(dt, 0.05); loose!.push = .zero; loose!.wind = CGVector(dx: lerp(loose!.wind.dx, p.dx / dt, e), dy: lerp(loose!.wind.dy, p.dy / dt, e))
         if windy { quiet = 0; if abs(loose!.wind.dx) > 160 { facing = loose!.wind.dx < 0 ? -1 : 1 } } else { quiet = near || pet > 0 || happy > 0 ? 0 : quiet + dt }

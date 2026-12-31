@@ -64,7 +64,8 @@ private func stroke(_ r: Rig, _ seconds: CGFloat) { r.run(seconds) { t in let c 
         }
     }
     @Test("你点名让它表演时，不怕你动；去碰程序坞它还是先跟你", arguments: Act.allCases) func onDemand(act: Act) {
-        let r = rig(), b = r.brain; b.perform(act); var saw = false; r.run(22) { t in r.pointer = CGPoint(x: 900 + sin(t * 3) * 200, y: 600); saw = saw || b.life?.act == act }; #expect(saw && b.mode == .hide && !b.takeDeeds().isEmpty, "\(act) \(b.mode)")
+        let r = rig(), b = r.brain; b.perform(act); var saw = false; r.run(22) { t in r.pointer = CGPoint(x: 900 + sin(t * 3) * 200, y: 600); saw = saw || b.life?.act == act }
+        switch act { case .blanket: #expect(saw && b.life?.act == .blanket); case .hello: #expect(saw && b.mode == .hide); default: #expect(saw && b.mode == .hide && !b.takeDeeds().isEmpty, "\(act) \(b.mode)") }   // 盖毯子要陪三分钟，迎接不用记
         b.perform(act); r.run(2); #expect(r.settle(5) < 1.6); r.run(1); #expect(b.mat == nil)
     }
 }

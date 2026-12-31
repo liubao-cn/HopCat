@@ -35,8 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         RunLoop.main.add(t, forMode: .common)
     }
-    /// 菜单只在打开的时候挂上去，不然一按下就弹出来，没法拖
-    private func showMenu() { item?.menu = menu; item?.button?.performClick(nil) }
+    /// 菜单只在打开的时候挂上去，不然一按下就弹出来，没法拖。
+    /// 要等按钮自己「等你松手」那一段结束了再开：在那里面开，松手的消息会被菜单吃掉，按钮就一直等下去，整只小猫都收不到鼠标
+    private func showMenu() {
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in guard let self else { return }; item?.menu = menu; item?.button?.performClick(nil) }; CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
     func menuWillOpen(_ m: NSMenu) { if m === menu { director.menu(open: true) } }
     func menuDidClose(_ m: NSMenu) { if m === menu { director.menu(open: false); DispatchQueue.main.async { [weak self] in self?.item?.menu = nil } } }
     func menuNeedsUpdate(_ m: NSMenu) {
@@ -65,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         sub("没人时溜出来逛逛") { s in for (n, v) in [("不出来", 0.0), ("停手 1 分钟后", 1), ("停手 2 分钟后", 2), ("停手 5 分钟后", 5), ("停手 10 分钟后", 10)] { add(n, prefs.roamAfter == v, to: s) { [prefs] in prefs.roamAfter = v }; if v == 0 { s.addItem(.separator()) } } }
         sub("它平时做什么") { s in
             add("来消息时报信", prefs.reports, to: s) { [prefs] in prefs.reports.toggle() }; add("放歌时荡秋千", prefs.swings, to: s) { [prefs] in prefs.swings.toggle() }; add("按点吃饭、上厕所", prefs.daily, to: s) { [prefs] in prefs.daily.toggle() }
+            add("切软件、搜索、叫 Siri 时来陪你", prefs.visits, to: s) { [prefs] in prefs.visits.toggle() }; add("每天迎接你，忙到很晚时陪你", prefs.company, to: s) { [prefs] in prefs.company.toggle() }
             add("趁你不在带小东西回来", prefs.gifts, to: s) { [prefs] in prefs.gifts.toggle() }; add("陪你打字", prefs.typing, to: s) { [prefs] in prefs.typing.toggle() }
         }
         add("开机自动启动", LoginItem.on) { [weak self] in if let e = LoginItem.set(!LoginItem.on) { self?.complain(e) } else if LoginItem.needsApproval { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!) } }

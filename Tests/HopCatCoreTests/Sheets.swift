@@ -122,3 +122,80 @@ extension Sheets {
         }, "play")
     }
 }
+
+extension Sheets {
+    /// 切换栏、搜索框、Siri：把面板也画出来，一格格看
+    private func movie(_ name: String, _ id: String, _ size: CGFloat, frames: Int, every: Int, cols: Int, cell: CGFloat, wide: CGFloat = 0, focus: @escaping (Brain) -> CGPoint, _ drive: @escaping (Rig, CGFloat) -> Panel?) {
+        let r = Rig(.left), b = r.brain, s = CGRect(x: 0, y: 0, width: 1920, height: 1080), w = wide == 0 ? cell : wide; b.breed = .named(id); b.size = size; b.temperLock = .calm; r.pointer = CGPoint(x: 900, y: 1000); r.run(1); let n = (frames + every - 1) / every
+        SheetKit.save(SheetKit.canvas(cols * Int(w), (n + cols - 1) / cols * Int(cell), 1.5) { g in
+            for f in 0..<frames {
+                let p = drive(r, CGFloat(f) * r.dt); r.tick(); guard f % every == 0 else { continue }; let i = f / every, x = CGFloat(i % cols) * w, y = CGFloat(i / cols) * cell, c = focus(b)
+                g.saveGState(); g.clip(to: CGRect(x: x + 1, y: y + 1, width: w - 2, height: cell - 2)); g.translateBy(x: x + w / 2 - c.x, y: y + cell / 2 - c.y)
+                func card(_ q: CGRect, _ round: CGFloat, _ a: CGFloat) { g.setFillColor(CGColor(gray: 0.97, alpha: a)); g.addPath(CGPath(roundedRect: q, cornerWidth: round, cornerHeight: round, transform: nil)); g.fillPath() }
+                switch p {
+                case .switcher(let box, let slots, let k): card(box, 28, 0.6); for (j, q) in slots.enumerated() { if j == k { card(CGRect(x: q.x - 53, y: box.minY + 18, width: 106, height: 106), 20, 0.7) }; g.setFillColor(CGColor(srgbRed: 0.3, green: 0.5, blue: 0.85, alpha: 1)); g.addPath(CGPath(roundedRect: CGRect(x: q.x - 40, y: box.minY + 34, width: 80, height: 80), cornerWidth: 18, cornerHeight: 18, transform: nil)); g.fillPath() }
+                case .search(let bar): card(bar, 28, 0.95)
+                case .siri(let orb, _, _): g.setFillColor(CGColor(srgbRed: 0.5, green: 0.3, blue: 0.9, alpha: 0.9)); g.fillEllipse(in: orb); g.setFillColor(CGColor(gray: 0.3, alpha: 1)); g.fill(CGRect(x: s.maxX, y: 0, width: 200, height: 1080))
+                case nil: break
+                }
+                if let q = b.bubble { g.setFillColor(CGColor(srgbRed: 1, green: 0.94, blue: 0.84, alpha: q.shown)); g.fill(q.rect) }; Scene.draw(g, b); g.restoreGState()
+            }
+        }, name)
+    }
+    private func row(_ n: Int, _ k: Int, without gone: Int? = nil) -> Panel { let ids = (0..<n).filter { $0 != gone }, w = CGFloat(ids.count) * 106 + 42, x = 960 - w / 2; return .switcher(box: CGRect(x: x, y: 466, width: w, height: 148), slots: ids.enumerated().map { Slot(id: $1, x: x + 74 + CGFloat($0) * 106) }, chosen: k) }
+    private func tell(_ r: Rig, _ p: Panel?, _ picked: Bool = false) { r.brain.show(p, screen: CGRect(x: 0, y: 0, width: 1920, height: 1080), menuBar: 30, picked: picked) }
+
+    @Test func switching() {
+        movie("switch-steps", "orange", 60, frames: 168, every: 7, cols: 8, cell: 170, wide: 240, focus: { CGPoint(x: $0.feet.x, y: 480) }) { r, t in
+            let p: Panel? = t < 0.35 ? self.row(9, 1) : t < 0.6 ? self.row(9, 2) : t < 0.85 ? self.row(9, 3) : t < 1.05 ? self.row(9, 4) : nil; self.tell(r, p, true); return p }
+        movie("switch-slide", "blue", 60, frames: 132, every: 6, cols: 11, cell: 170, wide: 230, focus: { CGPoint(x: $0.feet.x, y: 480) }) { r, t in let k = t < 0.3 ? 1 : min(14, 1 + Int((t - 0.3) / 0.016)), p = self.row(17, k); self.tell(r, p); return p }
+        movie("switch-bye", "siamese", 60, frames: 150, every: 10, cols: 8, cell: 170, wide: 240, focus: { _ in CGPoint(x: 960, y: 480) }) { r, t in let p = t < 0.4 ? self.row(7, 3) : self.row(7, 3, without: 3); self.tell(r, p); return p }
+    }
+    @Test func panels() {
+        let bar = CGRect(x: 640, y: 252, width: 640, height: 57), orb = CGRect(x: 1828, y: 58, width: 60, height: 60)
+        for (id, ok) in [("orange", true), ("ragdoll", false)] { movie("search-\(id)", id, 60, frames: 660, every: 22, cols: 10, cell: 190, wide: 210, focus: { _ in CGPoint(x: 1220, y: 240) }) { r, t in let p: Panel? = t < 3.2 ? .search(bar: bar) : nil; self.tell(r, p, ok); return p } }
+        for (id, envy) in [("tabby", false), ("calico", true)] { movie("siri-\(id)", id, 60, frames: 520, every: 26, cols: 10, cell: 190, wide: 210, focus: { _ in CGPoint(x: 1840, y: 130) }) { r, t in if t == 0 { r.brain.envious = envy }; let p: Panel? = t < 4 ? .siri(orb: orb, below: 118, speaking: t > 1.5 && t < 3) : nil; self.tell(r, p); if envy, t > 2.4, t < 3.6 { let h = r.brain.head; r.pointer = CGPoint(x: h.x - 6 + sin(t * 9) * 9, y: h.y) }; return p } }
+    }
+    @Test func company() {
+        for (side, id) in [(Side.left, "orange"), (.bottom, "blue")] {
+            let r = Rig(side), b = r.brain; b.breed = .named(id); b.size = 60; b.temperLock = .calm; r.pointer = CGPoint(x: 900, y: 500); b.greeting = "早呀"; b.perform(.hello); SheetKit.film(r, "hello-\(side)", frames: 540, every: 27, cols: 10, cell: 170) { _ in }
+            b.perform(.blanket); SheetKit.film(r, "blanket-\(side)", frames: 600, every: 30, cols: 10, cell: 170) { _ in }
+        }
+        SheetKit.save(SheetKit.canvas(8 * 130, 130, 2) { g in for (i, c) in Breed.all.enumerated() { let r = Rig(.bottom), b = r.brain; b.breed = c; b.size = 88; r.pointer = CGPoint(x: 900, y: 200); b.perform(.blanket); r.run(5); g.saveGState(); g.translateBy(x: CGFloat(i) * 130 + 62 - b.feet.x, y: 112 - b.feet.y); Scene.draw(g, b); g.restoreGState() } }, "blanket-all")
+    }
+}
+
+extension Sheets {
+    /// README 里的「切软件、搜索、Siri、迎接、陪伴」
+    @Test func companions() {
+        let s = CGRect(x: 0, y: 0, width: 1920, height: 1080); func make(_ id: String, _ setup: (Rig) -> Void) -> Rig { let r = Rig(.bottom), b = r.brain; b.breed = .named(id); b.size = 88; b.temperLock = .calm; r.pointer = CGPoint(x: 900, y: 300); r.run(1); setup(r); return r }
+        let box = CGRect(x: 600, y: 466, width: 720, height: 148), slots = (0..<6).map { Slot(id: $0, x: 674 + CGFloat($0) * 114) }, bar = CGRect(x: 640, y: 252, width: 640, height: 57), orb = CGRect(x: 1828, y: 58, width: 60, height: 60)
+        let hop = make("orange") { r in r.brain.show(.switcher(box: box, slots: slots, chosen: 2), screen: s); r.run(0.4); r.brain.show(.switcher(box: box, slots: slots, chosen: 3), screen: s); r.run(0.1) }
+        let look = make("ragdoll") { r in r.brain.show(.search(bar: bar), screen: s); r.run(1) }, sulk = make("calico") { r in r.brain.envious = true; r.brain.show(.siri(orb: orb, below: 118, speaking: false), screen: s); r.run(1) }
+        let hi = make("tabby") { r in r.brain.greeting = "早呀"; r.brain.perform(.hello); r.run(2.15) }, tuck = make("blue") { r in r.brain.perform(.blanket); r.run(5) }
+        let spots: [(Rig, CGFloat, CGPoint)] = [(hop, 330, CGPoint(x: (slots[2].x + slots[3].x) / 2, y: 500)), (look, 230, CGPoint(x: look.brain.head.x - 22, y: 296)), (sulk, 200, CGPoint(x: 1828, y: 214)), (hi, 170, CGPoint(x: hi.brain.feet.x, y: hi.brain.feet.y + 26)), (tuck, 170, CGPoint(x: tuck.brain.feet.x, y: tuck.brain.feet.y + 26))]
+        SheetKit.save(SheetKit.canvas(Int(spots.reduce(0) { $0 + $1.1 }), 190, 2, clear: true) { g in
+            var x: CGFloat = 0; func card(_ q: CGRect, _ c: CGFloat, _ gray: CGFloat, _ a: CGFloat = 1) { g.setFillColor(CGColor(gray: gray, alpha: a)); g.addPath(CGPath(roundedRect: q, cornerWidth: c, cornerHeight: c, transform: nil)); g.fillPath() }
+            for (r, w, c) in spots {
+                g.saveGState(); g.clip(to: CGRect(x: x, y: 0, width: w - 6, height: 190)); g.translateBy(x: x + w / 2 - c.x, y: 184 - c.y)
+                if r === hop { card(CGRect(x: slots[2].x - 85, y: box.minY, width: 284, height: 148), 26, 0.86); card(CGRect(x: slots[3].x - 53, y: box.minY + 14, width: 106, height: 110), 20, 0.96); for (k, t) in [(2, Tint(0x5b9bf0)), (3, Tint(0xf08a5b))] { g.setFillColor(t.cg()); g.addPath(CGPath(roundedRect: CGRect(x: slots[k].x - 40, y: box.minY + 26, width: 80, height: 80), cornerWidth: 18, cornerHeight: 18, transform: nil)); g.fillPath() } }
+                if r === look { card(bar, 28, 0.88); g.setStrokeColor(CGColor(gray: 0.55, alpha: 1)); g.setLineWidth(4); g.move(to: CGPoint(x: bar.maxX - 190, y: bar.midY)); g.addLine(to: CGPoint(x: bar.maxX - 110, y: bar.midY)); g.strokePath() }
+                if r === sulk { g.clip(to: CGRect(x: 0, y: 0, width: 1920, height: 1080)); g.setFillColor(Tint(0x7b5be0).cg()); g.fillEllipse(in: orb); g.setFillColor(Tint(0xb9a5ff).cg()); g.fillEllipse(in: orb.insetBy(dx: 17, dy: 17)) }
+                Scene.draw(g, r.brain); g.restoreGState(); x += w
+            }
+        }, "visit")
+    }
+}
+
+extension Sheets {
+    /// 自动隐藏的程序坞：推到边上、滑出来、站上去、离开、收回去
+    @Test func autohide() {
+        for (side, id) in [(Side.bottom, "orange"), (.left, "blue")] {
+            let r = Rig(side), b = r.brain; r.sim.auto = true; r.sim.slide = 0; b.breed = .named(id); b.size = 60; b.temperLock = .calm; r.leave(); r.run(2); let k = r.sim.rest(9); var a = Approach()
+            SheetKit.film(r, "auto-\(side)", frames: 330, every: 11, cols: 10, cell: 170) { t in
+                let n = t < 0.22 ? 330 * (1 - t / 0.22) : t < 0.9 ? 0 : t < 1.7 ? min(28, (t - 0.9) * 200) : 28 + (t - 1.7) * 900; r.pointer = r.sim.state().point(k, min(n, 420)); if a.feed(b.dock.normal(r.pointer!), at: Double(t)) { b.expect(r.pointer!) } }
+            let q = Rig(side), c = q.brain; q.sim.auto = true; q.sim.slide = 0; c.breed = .named(id); c.size = 60; c.temperLock = .calm; q.leave(); q.run(2); c.badges(["软件4": 2], front: nil); SheetKit.film(q, "auto-report-\(side)", frames: 540, every: 27, cols: 10, cell: 170) { t in q.sim.held = t > 2 && t < 3.4 }
+            q.run(6); c.hungry = true; SheetKit.film(q, "auto-hungry-\(side)", frames: 270, every: 27, cols: 10, cell: 170) { _ in }
+        }
+    }
+}

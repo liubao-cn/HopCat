@@ -60,10 +60,12 @@ final class Stage {
     private let panel: NSPanel, cat = Board(z: 5), side = Board(z: 6), bubble = BubbleView(), root = NSView()
     private var area = CGRect.zero
 
-    init() {
+    /// `above` 是陪你切软件、搜索时用的那层：要盖在系统面板上面，全屏的软件里也看得到
+    init(above: Bool = false) {
         panel = FreePanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.ignoresMouseEvents = true; panel.isReleasedWhenClosed = false; panel.hidesOnDeactivate = false; panel.animationBehavior = .none
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1); panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        if above { panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow))); panel.collectionBehavior.insert(.fullScreenAuxiliary) }
         root.wantsLayer = true; panel.contentView = root
         bubble.wantsLayer = true; bubble.layerContentsRedrawPolicy = .onSetNeedsDisplay; bubble.isHidden = true; root.addSubview(bubble)
         root.layer?.addSublayer(cat.layer); root.layer?.addSublayer(side.layer)

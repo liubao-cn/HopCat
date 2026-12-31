@@ -21,7 +21,7 @@ extension Brain {
     public func swap(to b: Breed) {
         guard b.id != breed.id else { return }
         let old = breed; breed = b
-        guard mode == .hide || mode == .meet, dock.visible, !dock.icons.isEmpty, !reducedMotion, !holdOn, !wand else { for _ in 0..<8 { puff() }; return }
+        guard mode == .hide || mode == .meet, dock.handy, !dock.icons.isEmpty, !reducedMotion, !holdOn, !wand else { for _ in 0..<8 { puff() }; return }
         if mode == .meet { for _ in 0..<6 { puff(); puff(guest?.feet) }; goHome(); shy = 0 }
         leaving = old
     }

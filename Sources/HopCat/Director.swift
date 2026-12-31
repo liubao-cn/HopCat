@@ -5,11 +5,12 @@ import HopCatCore
 /// 把程序坞、音乐、小猫和画面串起来。没动静时整个停掉，有事再醒。
 final class Director: NSObject {
     let brain = Brain(), music = MusicWatcher()
-    private let reader = DockReader(), guess = DockGuess(), stage = Stage(), swing = Stage(), roam = Stage()
+    private let reader = DockReader(), guess = DockGuess(), stage = Stage(), swing = Stage(), roam = Stage(), aside = Stage(above: true)
     private var link: CADisplayLink?, last: CFTimeInterval = 0, sleptAt: CFTimeInterval?, nap: Timer?, heart: Timer?, sentry: Timer?, monitors: [Any] = []
-    private var hoverEnded: CFTimeInterval = 0, spot: CGRect?, rate: Float = 0, launches: [String: DispatchWorkItem] = [:], blankSwing: DispatchWorkItem?
-    private var trusted = false, iconsAsked = false, onStage = true, wasSwinging = false
-    private let voice = Voice(), hand = Hand()
+    private var approach = Approach(), good: (state: DockState, at: CFTimeInterval)?, hoverEnded: CFTimeInterval = 0, spot: CGRect?, rate: Float = 0, launches: [String: DispatchWorkItem] = [:], blankSwing: DispatchWorkItem?
+    private var trusted = false, iconsAsked = false, onStage = true, wasSwinging = false, petted = false
+    private let voice = Voice(), hand = Hand(), panels = Panels()
+    private var company = Company(saved: UserDefaults.standard.data(forKey: "companyState")), companySaved = Date.distantPast, blankAside: DispatchWorkItem?
     private var shelf = Shelf(saved: UserDefaults.standard.data(forKey: "shelf")), haul: [String] = [], savedNest: Nest?, seatWatch: Timer?
     private var typist: Timer?, keyEar: Any?, heard = 0, keys: UInt32 = 0, keyed = 0, wandHeld = false, wandAt = CGPoint.zero, wandWatch: Timer?, dressed = ("", Outfit?.none)
     private var routine = Routine(saved: UserDefaults.standard.data(forKey: "routine")), pausedAt = Date.distantPast
@@ -22,7 +23,7 @@ final class Director: NSObject {
         brain.reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         Prefs.shared.apply(to: brain, first: true); if let d = UserDefaults.standard.data(forKey: "nest"), let n = try? JSONDecoder().decode(Nest.self, from: d) { savedNest = n; brain.move(to: n) }; poll(); brain.update(dock(Displays.mouse, calm: true)); stage.cover(strip); stage.show(true)
         link = stage.view.displayLink(target: self, selector: #selector(frame(_:))); link?.add(to: .main, forMode: .common); last = CACurrentMediaTime()
-        heart = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }; heart?.tolerance = 0.5
+        heart = .always(2) { [weak self] in self?.poll() }; heart?.tolerance = 0.5
         let moved: (NSEvent) -> Void = { [weak self] e in if e.type == .leftMouseDown { self?.clicked() } else { self?.mouseMoved() } }, kinds: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseDown]
         monitors = [NSEvent.addGlobalMonitorForEvents(matching: kinds, handler: moved), NSEvent.addLocalMonitorForEvents(matching: kinds) { moved($0); return $0 }].compactMap { $0 }
         let hub = NSWorkspace.shared.notificationCenter
@@ -34,18 +35,20 @@ final class Director: NSObject {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification, NSWorkspace.didTerminateApplicationNotification] { hub.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in guard let self, brain.nest != nil else { return }; survey(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.survey() } } }
         music.onChange = { [weak self] on in guard let self else { return }; findSpot(); brain.playing(on); poll(); wake() }
         music.onSong = { [weak self] in self?.findSpot(); self?.brain.songChanged(); self?.wake() }
-        listen(); music.start()
+        listen(); music.start(); panels.onChange = { [weak self] p, screen, bar, picked in self?.panel(p, screen, bar, picked) }; panels.keep(Prefs.shared.visits)
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.dock.prefchanged"), object: nil, queue: .main) { [weak self] _ in self?.poll(); self?.wake() }   // 你改了程序坞的设置
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { self?.meetYou() } }
         hand.onTap = { [weak self] n in self?.tapped(n) }; hand.onGrab = { [weak self] in self?.lift() }; hand.onScroll = { [weak self] d in self?.scrolled(d) }; hand.onMenu = { [weak self] e in if let v = e.window?.contentView { self?.onMenu?(e, v) } }
     }
 
-    func settingsChanged() { Prefs.shared.apply(to: brain); listen(); dress(); let away = Prefs.shared.away; stage.show(!away); if away { brain.free = false; if brain.wand { putWand() }; hand.follow(nil); voice.purr(false, breed: brain.breed.id); swing.show(false); roam.show(false); sleep() } else { poll(); wake() } }
+    func settingsChanged() { Prefs.shared.apply(to: brain); listen(); dress(); panels.keep(Prefs.shared.visits && !Prefs.shared.away); let away = Prefs.shared.away; stage.show(!away); if away { brain.free = false; if brain.wand { putWand() }; hand.follow(nil); voice.purr(false, breed: brain.breed.id); swing.show(false); roam.show(false); aside.show(false); sleep() } else { poll(); wake() } }
 
     // MARK: 醒着和睡着
     private var strip: CGRect {
-        let d = brain.dock, s = d.screen, deep = d.edge + 330
+        let d = brain.dock, s = d.screen, deep = max(d.edge, d.full) + 330   // 自动隐藏的程序坞滑来滑去时，画布别跟着变
         switch d.side { case .bottom: return CGRect(x: s.minX, y: s.maxY - deep, width: s.width, height: deep); case .left: return CGRect(x: s.minX, y: s.minY, width: deep, height: s.height); case .right: return CGRect(x: s.maxX - deep, y: s.minY, width: deep, height: s.height) }
     }
-    private func sleep() { guard sleptAt == nil else { return }; link?.isPaused = true; sleptAt = CACurrentMediaTime(); nap?.invalidate(); guard !Prefs.shared.away else { return }; nap = Timer.scheduledTimer(withTimeInterval: Double(brain.napTime), repeats: false) { [weak self] _ in self?.wake() } }
+    private func sleep() { guard sleptAt == nil else { return }; link?.isPaused = true; sleptAt = CACurrentMediaTime(); nap?.invalidate(); guard !Prefs.shared.away else { return }; nap = .always(Double(brain.napTime), repeats: false) { [weak self] in self?.wake() } }
     func wake() {
         guard !Prefs.shared.away, let since = sleptAt else { return }
         nap?.invalidate(); sleptAt = nil; let now = CACurrentMediaTime(); brain.rest(CGFloat(now - since)); last = now; link?.isPaused = false
@@ -53,34 +56,42 @@ final class Director: NSObject {
     private func mouseMoved() {
         if brain.free { caught() }
         guard sleptAt != nil, !Prefs.shared.away else { return }; if hand.isOut { return wake() }
-        let p = Displays.mouse, d = brain.dock, n = d.normal(p)
+        let p = Displays.mouse, d = brain.dock, n = d.normal(p), coming = d.autohide && approach.feed(n, at: CACurrentMediaTime())
         if brain.mode == .loose {   // 住在别处：你凑近了，或者正拖着它坐的窗口
             if hypot(p.x - brain.head.x, p.y - brain.head.y) < 180 || spot?.contains(p) == true { wake() } else if NSEvent.pressedMouseButtons & 1 == 1, let id = brain.seat, let f = Lookout.frame(of: id), f != brain.seatBox { wake() }
             return
         }
-        if n > -4, n <= d.edge + 2 || (n < d.edge + 150 && abs(d.along(p) - brain.along) < 260) || spot?.contains(p) == true { wake() }
+        if coming || n > -4 && (n <= d.edge + 2 || (!d.autohide || d.edge > 0 || brain.peek > 0) && n < d.edge + 150 && abs(d.along(p) - brain.along) < 260) || spot?.contains(p) == true { wake(); if coming { brain.expect(p) } }
     }
 
-    private func dock(_ p: CGPoint, calm: Bool) -> DockState { (trusted ? reader.state(near: p, calm: calm) : nil) ?? guess.state(near: p) }
+    /// 程序坞这会儿的样子。有时一下子读不到（正在增减图标），先用刚才的；好几秒都读不到才靠估
+    private func dock(_ p: CGPoint, calm: Bool) -> DockState {
+        if trusted { let now = CACurrentMediaTime(); if let s = reader.state(near: p, calm: calm) { good = (s, now); return s }; if let g = good, now - g.at < 4 { return g.state } }
+        return guess.state(near: p)
+    }
 
     @objc private func frame(_ l: CADisplayLink) {
         let now = CACurrentMediaTime(), dt = min(max(now - last, 0.0005), 0.05), p = Displays.mouse; last = now
         let hovering = brain.hovered != nil; if hovering { hoverEnded = now }
         brain.update(dock(p, calm: now - hoverEnded > 0.4))
+        if brain.dock.autohide, approach.feed(brain.dock.normal(p), at: now) { brain.expect(p) }
         hold(p); brain.pointer = p; brain.pointerOnMusic = spot?.contains(p) == true; brain.step(CGFloat(dt)); draw()
         if (brain.mode == .swing) != wasSwinging { wasSwinging.toggle(); let k = "swingHints", n = UserDefaults.standard.integer(forKey: k); if wasSwinging, trusted, n < 3 { UserDefaults.standard.set(n + 1, forKey: k); brain.say("点我暂停 · 双击下一首 · 滚动调音量", 6) } }   // 头几次告诉你怎么用
         if brain.noticed { let k = "liftHints", n = UserDefaults.standard.integer(forKey: k); if n < 2 { UserDefaults.standard.set(n + 1, forKey: k); brain.say("按住我，能拎到别处去", 3.2) } }   // 头两次告诉你能拎
-        let on = brain.spot(at: p); hand.scrolls = on == .swing; hand.follow(on == nil && !brain.isHeld && !(brain.wand && !wandHeld) ? nil : p); voice.purr(brain.purring, breed: brain.breed.id); for s in brain.takeCues() { voice.play(s, breed: brain.breed.id) }
+        let on = brain.spot(at: p); hand.scrolls = on == .swing; hand.follow(on == nil && !brain.isHeld && !(brain.wand && !wandHeld) ? nil : p); if brain.purring, !petted { touched() }; petted = brain.purring; let hush = panels.siriOpen; voice.purr(brain.purring && !hush, breed: brain.breed.id); for s in brain.takeCues() where !hush { voice.play(s, breed: brain.breed.id) }
         /* 跑跳时用屏幕的最高帧率，坐着、荡着用一般的，溜达和躲着眨眼用低的 */
-        let want: Float = [.hop, .dash, .skid, .pat].contains(brain.mode) || brain.racing || brain.isHeld || brain.windy || brain.playing ? Float(NSScreen.main?.maximumFramesPerSecond ?? 60) : brain.typing ? 48 : brain.mode == .hide || brain.napping ? 30 : brain.mode == .roam ? 36 : 48
+        let want: Float = [.hop, .dash, .skid, .pat].contains(brain.mode) || brain.racing || brain.isHeld || brain.windy || brain.playing || brain.dashing || brain.gliding ? Float(NSScreen.main?.maximumFramesPerSecond ?? 60) : brain.typing ? 48 : brain.mode == .hide || brain.napping ? 30 : brain.mode == .roam ? 36 : 48
         if want != rate { rate = want; l.preferredFrameRateRange = CAFrameRateRange(minimum: min(want, 30), maximum: max(want, 60), preferred: want) }
         if brain.canRest { sleep() }
     }
     private func draw() {
-        let swinging = brain.mode == .swing, roaming = brain.outside || brain.wand, on = swinging ? swing : roaming ? roam : stage
-        if swinging || roaming { if onStage { onStage = false; stage.wipe() } } else { onStage = true }
+        let aid = brain.visiting, swinging = brain.mode == .swing, roaming = !aid && (brain.outside || brain.wand), on = aid || aside.isShown && blankAside == nil ? aside : swinging ? swing : roaming ? roam : stage
+        if aid || swinging || roaming { if onStage { onStage = false; stage.wipe() } } else { onStage = true }
+        if aid { blankAside?.cancel(); blankAside = nil; aside.cover(brain.field); aside.show(true); aside.paint(brain) }
+        else if aside.isShown, blankAside == nil { aside.wipe(); let w = DispatchWorkItem { [weak self] in self?.aside.show(false); self?.blankAside = nil }; blankAside = w; DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: w) }   // 走的时候扬起的灰还没落完，等一会儿再收
         if roaming { roam.cover(brain.wand ? brain.yard.screen : brain.field); roam.show(true); roam.paint(brain) } else if roam.isShown { roam.show(false) }
         if swinging, let p = brain.swingPivot { blankSwing?.cancel(); blankSwing = nil; swing.cover(CGRect(x: p.x - 200, y: p.y - 40, width: 400, height: 320)); swing.show(true); swing.paint(brain) }
+        else if aid { if swing.isShown { swing.show(false) } }
         else if !roaming { stage.cover(strip); stage.paint(brain); if swing.isShown, blankSwing == nil { swing.paint(brain); let w = DispatchWorkItem { [weak self] in self?.swing.show(false); self?.blankSwing = nil }; blankSwing = w; DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w) } }
         for e in brain.takeEffects() { on.play(e, night: brain.night) }
         let seen = brain.takeVisits(); if !seen.isEmpty { Diary.add(seen); haul += seen }
@@ -92,15 +103,16 @@ final class Director: NSObject {
 
     // MARK: 每两秒看一眼
     private func poll() {
+        if sleptAt != nil, brain.mode != .loose, case let n = brain.dock.normal(Displays.mouse), n > -4, n <= brain.dock.edge { wake() }   // 万一漏了鼠标移动的消息：你正停在程序坞上，它却还歇着
         if DockReader.trusted != trusted { trusted.toggle(); reader.reload(); listen(); onState?(); wake() }
         if !trusted || !reader.ready { guess.reload() }
-        if trusted, reader.changed() { reader.reload(); wake() }
+        reader.look(); if trusted { if reader.changed() { reader.reload(); wake() } else if reader.moved { wake() } }   // 歇着的时候程序坞变了大小：醒来挪一下位置
         let h = Calendar.current.component(.hour, from: Date()); brain.night = h >= 23 || h < 6
         if trusted { brain.badges(reader.badges(), front: NSWorkspace.shared.frontmostApplication?.bundleURL?.path) }
         if music.nearby { music.refresh() }   // 「停了」的通知不一定会来，自己再看一眼
         if brain.isPaused, Date().timeIntervalSince(pausedAt) > 1800 { brain.forgetPause() }
         if brain.headphones || brain.isPaused { findSpot() }
-        checkEar(); look(); dress(); if brain.nest != nil, brain.seat == nil { survey() }; if keyed >= 300 { countKeys() }
+        panels.keep(Prefs.shared.visits && !Prefs.shared.away); meetYou(); checkEar(); look(); dress(); if brain.nest != nil, brain.seat == nil { survey() }; if keyed >= 300 { countKeys() }
         let idle = Lookout.idle, minutes = Prefs.shared.roamAfter; brain.away = idle > 60
         let free = minutes > 0 && idle >= minutes * 60 && !Prefs.shared.away && !Lookout.busy
         if free { let l = Lookout.ledges(brain.dock); if l != brain.ledges { brain.ledges = l; wake() } }
@@ -113,6 +125,28 @@ final class Director: NSObject {
     private func look() {
         guard Prefs.shared.daily else { if brain.hungry { brain.hungry = false; wake() }; brain.need = nil; return }
         let was = routine.saved, s = routine.look(Date()); if s.hungry != brain.hungry { brain.hungry = s.hungry; wake() }; if s.need != brain.need { brain.need = s.need; wake() }; if s.ateAlone { Diary.did(.ate(fed: false)) }; if routine.saved != was { UserDefaults.standard.set(routine.saved, forKey: "routine") }
+    }
+
+    // MARK: 你切换软件、搜索、叫 Siri；迎接你、陪着你
+    private func panel(_ p: Panel?, _ screen: CGRect, _ bar: CGFloat, _ picked: Bool) {
+        if p != nil, !brain.visiting {   // 刚弹出来
+            guard !Prefs.shared.away, !Lookout.meeting else { return }   // 开会时可能在共享屏幕，不凑热闹
+            if case .siri = p { envy() }
+        }
+        wake(); brain.show(p, screen: screen, menuBar: bar, picked: picked)   // 先醒过来补上歇着的时间，再告诉它，不然会算进「你找了多久」
+    }
+    /// 好久没理它了，你却找 Siri：吃醋。三小时里最多一回，摸一下就好
+    private func envy() {
+        let d = UserDefaults.standard, now = Date().timeIntervalSince1970, touched = d.double(forKey: "touched"), last = d.double(forKey: "envied")
+        brain.envious = touched > 0 && now - touched > 4 * 3600 && now - last > 3 * 3600; if brain.envious { d.set(now, forKey: "envied") }
+    }
+    private func touched() { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "touched") }
+    /// 今天第一次见到你、你走开很久又回来、夜里还在忙：出来打个招呼，或者陪一会儿
+    private func meetYou() {
+        guard Prefs.shared.company, !Prefs.shared.away, !Lookout.locked else { return }
+        let now = Date(), m = company.tick(now, idle: Lookout.idle, busy: Lookout.busy || Displays.coveredByFullscreen(brain.dock.screen))
+        if m != nil || now.timeIntervalSince(companySaved) > 60 { companySaved = now; UserDefaults.standard.set(company.saved, forKey: "companyState") }
+        switch m { case .morning, .back: brain.greeting = Company.hello(m!, now); perform(.hello); case .night: perform(.blanket); case nil: break }
     }
 
     // MARK: 过节、打字、礼物
@@ -147,7 +181,7 @@ final class Director: NSObject {
     // MARK: 拎起来、逗猫棒
     /// 看看小猫离开程序坞时那块屏幕上，哪儿能站
     private func survey(_ near: CGPoint? = nil) { let y = Lookout.yard(brain.dock, nest: brain.nest, near: near ?? (brain.isHeld ? Displays.mouse : brain.wand ? wandAt : nil)); if y != brain.yard { brain.yard = y; wake() } }
-    private func lift() { UserDefaults.standard.set(9, forKey: "liftHints"); let p = Displays.mouse; survey(p); brain.pointer = p; brain.grab(); wake() }
+    private func lift() { UserDefaults.standard.set(9, forKey: "liftHints"); let p = Displays.mouse; survey(p); brain.pointer = p; brain.grab(); touched(); wake() }
     /// 每一帧：手松开了没有，脚下的窗口挪了没有
     private func hold(_ p: CGPoint) {
         if brain.isHeld { let off = NSEvent.pressedMouseButtons & 1 == 0; if off || !brain.yard.screen.contains(p) { survey(p) }; if off { brain.drop() } }
@@ -165,7 +199,7 @@ final class Director: NSObject {
     // MARK: 你碰它
     private func tapped(_ clicks: Int) {
         if brain.wand { return putWand() }
-        guard let s = brain.spot(at: Displays.mouse) else { return }; brain.tap(s)
+        guard let s = brain.spot(at: Displays.mouse) else { return }; brain.tap(s); touched()
         if s == .swing {   // 点一下暂停或接着放，双击下一首
             if !Remote.press(clicks > 1 ? .next : .play) { brain.remote("要先在设置里开权限") } else if clicks > 1 { brain.remote("下一首", paused: false) } else { let stop = !brain.isPaused; pausedAt = Date(); brain.remote(stop ? "暂停" : "接着放", paused: stop) }
         }
@@ -178,7 +212,7 @@ final class Director: NSObject {
     func countKeys() { if keyed > 0 { Diary.typed(keyed); keyed = 0 } }
 
     /// 小猫在外面的时候盯紧一点：你一动，它马上知道
-    private func watch(_ on: Bool) { sentry?.invalidate(); sentry = on ? Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in if Lookout.idle < 1 { self?.caught() } } : nil }
+    private func watch(_ on: Bool) { sentry?.invalidate(); sentry = on ? .always(0.2) { [weak self] in if Lookout.idle < 1 { self?.caught() } } : nil }
     private func caught() { guard brain.free else { return }; brain.free = false; brain.away = false; watch(false); back(); wake() }
     private func findMenuIcons() {
         let d = brain.dock; DispatchQueue.global(qos: .utility).async { let m = Lookout.menuIcons(on: d.screen, menuBar: d.menuBar); DispatchQueue.main.async { [weak self] in self?.brain.menuIcons = m } }
@@ -192,7 +226,7 @@ final class Director: NSObject {
 
     // MARK: 点了程序坞
     private func clicked() {
-        if brain.wand { if !wandHeld { putWand() }; return }
+        if brain.wand { if !wandHeld { putWand() }; return }; brain.makeWay(for: Displays.mouse)
         guard let j = brain.hovered else { return }; let id = brain.dock.icons[j].id; brain.click(); wake()
         guard trusted, !reader.isRunning(id) else { return }
         brain.launching.insert(id); let w = DispatchWorkItem { [weak self] in self?.brain.launching.remove(id); self?.launches[id] = nil }; launches[id]?.cancel(); launches[id] = w; DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: w)
@@ -203,17 +237,23 @@ final class Director: NSObject {
     }
 }
 
+extension Timer {
+    /// 菜单开着、正拖着东西的时候也照样走的定时器
+    static func always(_ seconds: Double, repeats: Bool = true, _ run: @escaping () -> Void) -> Timer { let t = Timer(timeInterval: seconds, repeats: repeats) { _ in run() }; RunLoop.main.add(t, forMode: .common); return t }
+}
+
 /// 出问题时用来看情况：HopCat --diagnose
 enum Diagnose {
     static func run() {
         let r = DockReader(), m = MusicWatcher(), p = Displays.mouse
         print("版本: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "开发版")  系统: \(ProcessInfo.processInfo.operatingSystemVersionString)")
         print("读图标位置的权限: \(DockReader.trusted ? "有" : "没有")  开机自动启动: \(LoginItem.on ? "开" : LoginItem.needsApproval ? "等你在系统设置里允许" : "关")")
-        r.reload(); if let d = r.state(near: p, calm: true) { print("程序坞: \(d.side.rawValue)  厚度 \(d.edge)  一格 \(d.cell)  图标 \(d.icons.count) 个  范围 \(Int(d.icons.first!.along))…\(Int(d.icons.last!.along))  菜单栏底边 \(d.menuBar)  带红点的 \(r.badges().count) 个") }
+        r.reload(); if let d = r.state(near: p, calm: true) { print("程序坞: \(d.side.rawValue)\(d.autohide ? "（自动隐藏，全出来时厚 \(d.full)）" : "")  厚度 \(d.edge)  一格 \(d.cell)  图标 \(d.icons.count) 个  范围 \(Int(d.icons.first!.along))…\(Int(d.icons.last!.along))  菜单栏底边 \(d.menuBar)  带红点的 \(r.badges().count) 个") }
         let g = DockGuess(); g.reload(); let e = g.state(near: p); print("没权限时的估计: \(e.side.rawValue)  厚度 \(e.edge)  一格 \(e.cell)  图标 \(e.icons.count) 个  范围 \(Int(e.icons.first?.along ?? 0))…\(Int(e.icons.last?.along ?? 0))")
         if let d = r.state(near: p, calm: true) { let l = Lookout.ledges(d); print("窗口 \(Lookout.windows().count) 个，边上能站的地方 \(l.count) 处（\(l.filter(\.inside).count) 处要压低身子）  停手 \(Int(Lookout.idle)) 秒  \(Lookout.busy ? "在开会或看视频" : "没在开会看视频")") }
         if let d = r.state(near: p, calm: true) { print("状态栏里够得着的图标 \(Lookout.menuIcons(on: d.screen, menuBar: d.menuBar).count) 个") }
         print("陪你打字: \(UserDefaults.standard.bool(forKey: "typing") ? "开" : "关")  收得到按键通知: \(CGPreflightListenEventAccess() ? "能" : "不能")")
+        print("面板: \(Panels.found)  锁屏: \(Lookout.locked ? "是" : "否")")
         print("声音 \(Voice.count) 条  \(Diary.acts.isEmpty ? "今天还没干什么" : Diary.acts)")
         let s = Shelf(saved: UserDefaults.standard.data(forKey: "shelf")); print("收藏柜 \(s.items.count) 样 \(s.total) 件  住在 \(UserDefaults.standard.data(forKey: "nest").flatMap { String(data: $0, encoding: .utf8) } ?? "程序坞")  今天穿 \(Outfit.on(Date())?.name ?? "平常的")")
         m.refresh(); print("正在放歌的软件: \(m.player?.bundleIdentifier ?? "没有")")

@@ -27,6 +27,9 @@ final class Prefs: ObservableObject {
     /// 你打字时跟着拍爪子；趁你不在带小东西回来；过节穿什么（auto 是只在过节穿，none 是不穿）
     @Published var typing: Bool { didSet { keep("typing", typing) } }
     @Published var gifts: Bool { didSet { keep("gifts", gifts) } }
+    /// 你切换软件、搜索、叫 Siri 时过来；每天迎接你、熬夜时陪你
+    @Published var visits: Bool { didSet { keep("visits", visits) } }
+    @Published var company: Bool { didSet { keep("company", company) } }
     @Published var outfit: String { didSet { keep("outfit", outfit) } }
     /// 每天自己看一次有没有新版
     @Published var checks: Bool { didSet { keep("checks", checks) } }
@@ -35,12 +38,12 @@ final class Prefs: ObservableObject {
     var welcomed: Bool { get { store.bool(forKey: "welcomed") } set { store.set(newValue, forKey: "welcomed") } }
 
     private init() {
-        store.register(defaults: ["breed": "orange", "temper": "", "size": 46.0, "lag": 1.0, "bounce": 1.0, "reports": true, "swings": true, "roamAfter": 2.0, "checks": true, "voice": "touched", "volume": 0.45, "daily": true, "typing": false, "gifts": true, "outfit": "auto"])
-        breed = store.string(forKey: "breed") ?? "orange"; temper = store.string(forKey: "temper") ?? ""; size = store.double(forKey: "size"); lag = store.double(forKey: "lag"); bounce = store.double(forKey: "bounce"); reports = store.bool(forKey: "reports"); swings = store.bool(forKey: "swings"); roamAfter = store.double(forKey: "roamAfter"); checks = store.bool(forKey: "checks"); voice = store.string(forKey: "voice") ?? "touched"; volume = store.double(forKey: "volume"); daily = store.bool(forKey: "daily"); typing = store.bool(forKey: "typing"); gifts = store.bool(forKey: "gifts"); outfit = store.string(forKey: "outfit") ?? "auto"
+        store.register(defaults: ["breed": "orange", "temper": "", "size": 46.0, "lag": 1.0, "bounce": 1.0, "reports": true, "swings": true, "roamAfter": 2.0, "checks": true, "voice": "touched", "volume": 0.45, "daily": true, "typing": false, "gifts": true, "outfit": "auto", "visits": true, "company": true])
+        breed = store.string(forKey: "breed") ?? "orange"; temper = store.string(forKey: "temper") ?? ""; size = store.double(forKey: "size"); lag = store.double(forKey: "lag"); bounce = store.double(forKey: "bounce"); reports = store.bool(forKey: "reports"); swings = store.bool(forKey: "swings"); roamAfter = store.double(forKey: "roamAfter"); checks = store.bool(forKey: "checks"); voice = store.string(forKey: "voice") ?? "touched"; volume = store.double(forKey: "volume"); daily = store.bool(forKey: "daily"); typing = store.bool(forKey: "typing"); gifts = store.bool(forKey: "gifts"); visits = store.bool(forKey: "visits"); company = store.bool(forKey: "company"); outfit = store.string(forKey: "outfit") ?? "auto"
     }
     /// `first` 是刚启动：直接换上，不演换猫
     func apply(to b: Brain, first: Bool = false) {
-        if first || away { b.breed = .named(breed) } else { b.swap(to: .named(breed)) }; b.temperLock = TemperID(rawValue: temper); b.size = min(max(size, 30), 90); b.lag = min(max(lag, 0.3), 2.5); b.bounce = min(max(bounce, 0.4), 2); b.reportsOn = reports; b.swingsOn = swings; b.roamsOn = roamAfter > 0
+        if first || away { b.breed = .named(breed) } else { b.swap(to: .named(breed)) }; b.temperLock = TemperID(rawValue: temper); b.size = min(max(size, 30), 90); b.lag = min(max(lag, 0.3), 2.5); b.bounce = min(max(bounce, 0.4), 2); b.reportsOn = reports; b.swingsOn = swings; b.visitsOn = visits; b.roamsOn = roamAfter > 0
     }
 }
 

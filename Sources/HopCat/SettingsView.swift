@@ -61,6 +61,7 @@ struct SettingsView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .leading), count: 3), alignment: .leading, spacing: 8) {
                 Toggle("来消息时报信", isOn: $prefs.reports); Toggle("放歌时荡秋千", isOn: $prefs.swings); Toggle("按点吃饭、上厕所", isOn: $prefs.daily)
                 Toggle("带小东西回来", isOn: $prefs.gifts); Toggle("陪我打字", isOn: $prefs.typing).help("你敲键盘，它架起小键盘跟着敲。它只要知道你敲了一下，不看是哪个键，也不记")
+                Toggle("切软件时来陪我", isOn: $prefs.visits).help("按 ⌘Tab 切换软件、打开聚焦搜索、叫 Siri 时，它会过来。只看这些面板在哪，不看你搜了什么，也不听你说了什么"); Toggle("迎接我、陪我熬夜", isOn: $prefs.company).help("每天第一次见到你、你走开很久再回来时打个招呼；忙到很晚时盖着毯子陪一会儿，一晚一次")
                 Toggle("开机自动启动", isOn: Binding(get: { live.login }, set: { on in problem = LoginItem.set(on).map { LoginItem.placed ? $0 : "请先把跳坞猫拖到「应用程序」文件夹，再打开这一项。" } ?? (LoginItem.needsApproval ? "还要在「系统设置 → 通用 → 登录项」里允许一下。" : ""); live.login = LoginItem.on }))
             }.toggleStyle(.checkbox)
             if !problem.isEmpty { Text(problem).font(.callout).foregroundStyle(.orange) }

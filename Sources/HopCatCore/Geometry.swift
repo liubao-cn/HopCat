@@ -49,6 +49,12 @@ public struct DockState: Equatable, Sendable {
     public var cell: CGFloat = 38
     public var icons: [DockIcon] = []
     public var visible = true
+    /// 设成了自动隐藏：平时藏在屏幕外，鼠标推到边上才滑出来。`edge` 是这会儿露出来多少，滑动时一直在变；`full` 是全出来时有多厚
+    public var autohide = false, full: CGFloat = 0
+    /// 露出来几成：0 藏着，1 全出来了
+    var shown: CGFloat { !autohide ? visible ? 1 : 0 : full > 1 ? clamp(edge / full, 0, 1) : 0 }
+    /// 有没有程序坞可以待：看得见，或者只是藏起来了
+    var handy: Bool { visible || autohide }
 
     public init() {}
 
@@ -66,6 +72,9 @@ public struct DockState: Equatable, Sendable {
     }
 
     public func nearest(_ a: CGFloat) -> Int? { icons.indices.min { abs(icons[$0].along - a) < abs(icons[$1].along - a) } }
+
+    /// 鼠标离屏幕边多远以内算在程序坞上。图标放大时会伸到外面，鼠标在伸出来的那一截上也算
+    func reach(_ a: CGFloat) -> CGFloat { guard let i = nearest(a), icons[i].size > cell * 1.03 else { return edge }; return max(edge, contour(a) + 4) }
 
     /// 图标外沿连成的轮廓：冲刺时小猫踩着它跑
     func contour(_ a: CGFloat) -> CGFloat {

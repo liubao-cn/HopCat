@@ -62,7 +62,7 @@ extension Brain {
     }
     /// 棒子收起来了：离程序坞近就跳回去，远就一溜烟没影。住在窗口上的，随后会自己回窗口
     func retire() {
-        guard dock.visible, yard.screen == dock.screen, nest == nil, dock.normal(feet) - dock.edge < 380, dock.along(feet) > dock.start - 60, dock.along(feet) < dock.end + 160 else { return phase(.gone) }
+        guard dock.handy, yard.screen == dock.screen, nest == nil, dock.normal(feet) - dock.edge < 380, dock.along(feet) > dock.start - 60, dock.along(feet) < dock.end + 160 else { return phase(.gone) }
         dive()
     }
 }
